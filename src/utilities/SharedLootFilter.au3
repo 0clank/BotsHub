@@ -115,6 +115,18 @@ Func SharedLootIsCockatriceStaff($item)
 EndFunc
 
 
+;~ Nightmare spears only drop from the chests the Underworld and Fissure of Woe runs open, and
+;~ only the q13 ones are worth a slot
+Func SharedLootIsNightmareSpear($item)
+	If DllStructGetData($item, 'Type') <> $ID_TYPE_SPEAR Then Return False
+	Local $req = GetItemReq($item)
+	If $req <> 13 Then Return False
+	If Not StringInStr(GetItemName($item), 'Nightmare Spear') Then Return False
+	Info('Nightmare spear keeper: ' & GetItemName($item) & ' req ' & $req)
+	Return True
+EndFunc
+
+
 ;~ The Underworld and Fissure of Woe runs enter the map with UseScroll, so that character has to
 ;~ keep both passage scrolls in its bag
 Func SharedLootKeepsPassageScroll($item)
@@ -134,6 +146,7 @@ Func SharedLootIsKeeper($item)
 	If IsTome($itemID) Then Return $itemID == $ID_DERVISH_ELITETOME
 	If IsArmorSalvageItem($item) Then Return SharedLootIsKeepableArmor($item)
 	If SharedLootIsCockatriceStaff($item) Then Return True
+	If SharedLootIsNightmareSpear($item) Then Return True
 	If Not IsWeapon($item) Then Return False
 
 	Local $itemType = DllStructGetData($item, 'type')
