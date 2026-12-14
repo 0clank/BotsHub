@@ -62,7 +62,7 @@ EndFunc
 
 
 
-Global Const $SOO_PLAYER_SKILLBAR = 'OgBDg6ucSqDkDtl7irDylJRHOA'
+Global Const $SOO_PLAYER_SKILLBAR = 'OgBDk6yMSQf7isDHOrDpDOioCA'
 
 
 
