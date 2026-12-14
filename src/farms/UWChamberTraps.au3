@@ -74,9 +74,12 @@ Global $uw_ct_farm_setup = False
 ; Main entry point
 ; ============================================================
 Func UWChamberTrapsFarm()
+    If RequirePantheonFreeEntry('UW Chamber Traps') <> $SUCCESS Then Return $PAUSE
     If Not $uw_ct_farm_setup And SetupUWChamberTrapsFarm() == $FAIL Then Return $PAUSE
 
-    If EnterUnderworld() <> $SUCCESS Then
+    Local $enterResult = EnterUnderworld()
+    If $enterResult == $PAUSE Then Return $PAUSE
+    If $enterResult <> $SUCCESS Then
         $uw_ct_farm_setup = False
         Return $FAIL
     EndIf

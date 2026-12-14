@@ -317,6 +317,7 @@ Func EnterFissureOfWoe()
 				$npcCoordinates[0] = -9900
 				$npcCoordinates[1] = 1000
 		EndSwitch
+		Local $goldBeforeEntry = GetGoldCharacter()
 		Local $championOfBalthazar = GetNearestNPCToCoords($npcCoordinates[0], $npcCoordinates[1])
 		If $championOfBalthazar == Null Or GetDistanceToPoint($championOfBalthazar, $npcCoordinates[0], $npcCoordinates[1]) > $RANGE_ADJACENT Then
 			SendChat('/kneel', '')
@@ -332,6 +333,10 @@ Func EnterFissureOfWoe()
 		If GetMapID() <> $ID_THE_FISSURE_OF_WOE Then
 			Info('Could not enter Fissure of Woe. Ensure that it is Pantheon bonus week or that player has enough gold in inventory')
 			Return $FAIL
+		EndIf
+		If $goldBeforeEntry - GetGoldCharacter() >= 1000 Then
+			Notice('Fissure of Woe entry cost 1 platinum, so this is not a Pantheon bonus week - stopping so no more gold is spent')
+			Return $PAUSE
 		EndIf
 	EndIf
 	Return $SUCCESS
@@ -369,6 +374,7 @@ Func EnterUnderworld()
 				$npcCoordinates[0] = -9000
 				$npcCoordinates[1] = 3900
 		EndSwitch
+		Local $goldBeforeEntry = GetGoldCharacter()
 		Local $voiceOfGrenth = GetNearestNPCToCoords($npcCoordinates[0], $npcCoordinates[1])
 		If $voiceOfGrenth == Null Or GetDistanceToPoint($voiceOfGrenth, $npcCoordinates[0], $npcCoordinates[1]) > $RANGE_ADJACENT Then
 			SendChat('/kneel', '')
@@ -384,6 +390,10 @@ Func EnterUnderworld()
 		If GetMapID() <> $ID_THE_UNDERWORLD Then
 			Info('Could not enter Underworld. Ensure that it is Pantheon bonus week or that player has enough gold in inventory')
 			Return $FAIL
+		EndIf
+		If $goldBeforeEntry - GetGoldCharacter() >= 1000 Then
+			Notice('Underworld entry cost 1 platinum, so this is not a Pantheon bonus week - stopping so no more gold is spent')
+			Return $PAUSE
 		EndIf
 	EndIf
 	Return $SUCCESS
@@ -1574,8 +1584,17 @@ EndFunc
 
 Func IsPantheonBonusWeek()
 	; Known start of a Pantheon Bonus week (Mon 15:00 UTC)
-	Global Const $PANTHEON_ANCHOR_UTC = '2026/08/03 15:00:00'
+	Local $PANTHEON_ANCHOR_UTC = '2026/08/03 15:00:00'
 	Return IsWithinRecurringWeek($PANTHEON_ANCHOR_UTC)
+EndFunc
+
+
+;~ Underworld and Fissure of Woe only cost 0 gold during the Pantheon bonus week, so a farm that
+;~ would pay the 1 platinum entry instead refuses to start
+Func RequirePantheonFreeEntry($context)
+	If IsPantheonBonusWeek() Then Return $SUCCESS
+	Notice($context & ': not a Pantheon bonus week, entering the Underworld or the Fissure of Woe would cost 1 platinum - not starting')
+	Return $PAUSE
 EndFunc
 
 

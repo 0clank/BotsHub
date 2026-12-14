@@ -106,6 +106,7 @@ Global $fow_toc_30s_timer
 
 ;~ Main method to farm Fissure of Woe - Tower of Courage
 Func FoWToCFarm()
+	If RequirePantheonFreeEntry('FoW Tower of Courage') <> $SUCCESS Then Return $PAUSE
 	If Not $fow_toc_farm_setup And SetupFoWToCFarm() == $FAIL Then Return $PAUSE
 
 	Local $result = EnterFissureOfWoe()

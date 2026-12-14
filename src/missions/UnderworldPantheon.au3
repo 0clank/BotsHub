@@ -66,6 +66,7 @@ Global $uw_pantheon_farm_setup = False
 
 ;~ Main loop function
 Func UnderworldFarmPantheon()
+	If RequirePantheonFreeEntry('Underworld Pantheon') <> $SUCCESS Then Return $PAUSE
 	If Not $uw_pantheon_farm_setup Then SetupUnderworldFarmPantheon()
 	Local $result = EnterUnderworld()
 	If $result <> $SUCCESS Then Return $result
