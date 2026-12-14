@@ -20,7 +20,7 @@
 Global $shared_loot_keep_farmed_greens = False
 Global $shared_loot_skip_green_weapons = False
 Global $shared_loot_gold_value_alert = ''
-Global $shared_loot_uw_scroll_inventory_character = 'A R U Intelligence'
+Global $shared_loot_passage_scroll_inventory_character = 'A R U Intelligence'
 Global Const $shared_loot_keeper_armor_structs[] = [ _
 	$STRUCT_ALL_RUNES_SUPERIOR_VIGOR, _
 	$STRUCT_ALL_RUNES_MAJOR_VIGOR, _
@@ -115,13 +115,15 @@ Func SharedLootIsCockatriceStaff($item)
 EndFunc
 
 
-;~ The Underworld run enters the map with UseScroll, so that character has to keep the scroll in its bag
-Func SharedLootKeepsUwScroll($item)
-	If DllStructGetData($item, 'ModelID') <> $ID_UW_SCROLL Then Return False
+;~ The Underworld and Fissure of Woe runs enter the map with UseScroll, so that character has to
+;~ keep both passage scrolls in its bag
+Func SharedLootKeepsPassageScroll($item)
+	Local $scrollID = DllStructGetData($item, 'ModelID')
+	If $scrollID <> $ID_UW_SCROLL And $scrollID <> $ID_FOW_SCROLL Then Return False
 	Local $characterName = GetCharacterName()
 	If $characterName == '' Then $characterName = GetPlayerName(GetMyAgent())
-	Local $keep = $characterName = $shared_loot_uw_scroll_inventory_character
-	Info('Passage scroll to the Underworld: character "' & $characterName & '", keeping=' & $keep)
+	Local $keep = $characterName = $shared_loot_passage_scroll_inventory_character
+	Info('Passage scroll ' & $scrollID & ': character "' & $characterName & '", keeping=' & $keep)
 	Return $keep
 EndFunc
 
@@ -425,7 +427,7 @@ EndFunc
 Func SharedLootShouldStoreItem($item)
 	If DllStructGetData($item, 'Equipped') > 0 Then Return False
 	If DllStructGetData($item, 'Customized') <> 0 Then Return False
-	If SharedLootKeepsUwScroll($item) Then Return False
+	If SharedLootKeepsPassageScroll($item) Then Return False
 	If SharedLootShouldKeepItem($item) Then Return True
 	If IsWeapon($item) Then Return False
 	;~ Anything the filter would sell must not end up in the chest before the next sell
