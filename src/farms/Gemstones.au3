@@ -29,42 +29,23 @@
 
 
 ; ==== Constants ====
-; TODO: rework builds following 26.06.24 nerfs
-Global Const $GEMSTONES_MESMER_SKILLBAR = 'OghkkgKKjIyEz0rA0XR0t41U1kPI'
-Global Const $GEMSTONES_ELEMENTALIST_SKILLBAR = 'OgdUow1xQPTqD7i5M7CLQtl21zCA'
+Global Const $GEMSTONES_PLAYER_SKILLBAR = 'OghiwwiMtLeNVNVO5DyM540WCA'
 
-
-
-;~ Global Const $GEMSTONES_ELEMENTALIST_SKILLBAR = 'OgVDIMusRkD7i3imOCO3U4UTPA' ; Dom
-
-; Fixed 7-hero team. Hero index 1..7 = the AddHero order in SetupTeamGemstonesFarm.
-Global Const $GEMSTONES_HERO_OLIAS_ID = $ID_OLIAS
-Global Const $GEMSTONES_HERO_OLIAS_TEMPLATE = 'OAhkQoG4hEyzdwOUVFeSzJ3wccC'
-Global Const $GEMSTONES_HERO_NORGU_ID = $ID_NORGU
-Global Const $GEMSTONES_HERO_NORGU_TEMPLATE = 'OQBDArsDOFAcqpb6lDyAkOnA' ;PB + Compl * Epi
+; Fixed 7-hero team, in the order the heroes are added. Hero index 1..7 = the AddHero order in SetupTeamGemstonesFarm.
 Global Const $GEMSTONES_HERO_RAZAH_ID = $ID_RAZAH
 Global Const $GEMSTONES_HERO_RAZAH_TEMPLATE = 'OQNEAqwD2yQDwpmupXOIDMEKqA'
 Global Const $GEMSTONES_HERO_GWEN_ID = $ID_GWEN
-Global Const $GEMSTONES_HERO_GWEN_TEMPLATE = 'OQNEAawD2C9CgAyBlnRCMBMC1TB'
+Global Const $GEMSTONES_HERO_GWEN_TEMPLATE = 'OQNEAawD2C9CgAyBlnRCMBQE0TB'
 Global Const $GEMSTONES_HERO_XANDRA_ID = $ID_XANDRA
-Global Const $GEMSTONES_HERO_XANDRA_TEMPLATE = 'OACjAyhDJPYTr3jLcCNdmI3kLA' ;DP Signet
-Global Const $GEMSTONES_HERO_ATMO_ID = $ID_MERCENARY_HERO_1
-Global Const $GEMSTONES_HERO_ATMO_TEMPLATE = 'OAWjEyiM5M6OMm3kZKNncDziK' ; Splinter Weapon Healer
-Global Const $GEMSTONES_HERO_MERCENARY2_ID = $ID_MERCENARY_HERO_2
-Global Const $GEMSTONES_HERO_MERCENARY2_TEMPLATE = 'OANDYazPSxVNgeErEfEaRVVGNA'
-Global Const $GEMSTONES_HERO_LIVIA_ID = $ID_LIVIA
-Global Const $GEMSTONES_HERO_LIVIA_TEMPLATE = 'OABDUshnSrBVBoBbhKgWCkBfCA' ; Virulence
-Global Const $GEMSTONES_HERO_BLACKOUT_ID = $ID_MERCENARY_HERO_4
-Global Const $GEMSTONES_HERO_BLACKOUT_TEMPLATE = 'OQRDAcwzQCVIgTPnBkBQCZAEBA'
-Global Const $GEMSTONES_HERO_INNO_ID = $ID_MERCENARY_HERO_3
-Global Const $GEMSTONES_HERO_INNO_TEMPLATE = 'OQNEAawD2CdDgAyBlntCkBUAOCB'
+Global Const $GEMSTONES_HERO_XANDRA_TEMPLATE = 'OAOjEqkK4OYTr3jLcCNdmVuLG'
 Global Const $GEMSTONES_HERO_MOW_ID = $ID_MASTER_OF_WHISPERS
-Global Const $GEMSTONES_HERO_MOW_TEMPLATE = 'OABDUsdnS5BUBHV4BbhlBfCCNA'
-Global Const $GEMSTONES_HERO_OGDEN_ID = $ID_OGDEN
-Global Const $GEMSTONES_HERO_OGDEN_TEMPLATE = 'OwAT4w3C3hhgX7iXEqvLRLuSAA'
-;~ Global Const $GEMSTONES_HERO_OGDEN_TEMPLATE = 'OwAS4YIPMku4Fh67Swr3jsI' ; Wraths
-Global Const $GEMSTONES_HERO_TAHLKORA_ID = $ID_TAHLKORA
-Global Const $GEMSTONES_HERO_TAHLKORA_TEMPLATE = 'OwUUMum+SoO1j760/i0F3IGNGCA' ;Dwayna's Sorrow + Prots
+Global Const $GEMSTONES_HERO_MOW_TEMPLATE = 'OAhkUsG4xGOUeAVwRlQDewWYZgdA'
+Global Const $GEMSTONES_HERO_DUNKORO_ID = $ID_DUNKORO
+Global Const $GEMSTONES_HERO_DUNKORO_TEMPLATE = 'Owkj0oQrpOMkLSXc6vRub+4aM'
+Global Const $GEMSTONES_HERO_OLIAS_ID = $ID_OLIAS
+Global Const $GEMSTONES_HERO_OLIAS_TEMPLATE = 'OAhkQoG4hEy0dQCowj00kzwU1z4E'
+Global Const $GEMSTONES_HERO_NORGU_ID = $ID_NORGU
+Global Const $GEMSTONES_HERO_NORGU_TEMPLATE = 'OQNEAqwD2iUAcQOQ6eQGMEuA'
 
 Global Const $GEMSTONES_FARM_INFORMATIONS = 'Requirements:' & @CRLF _
 	& '- Access to mallyx (finished all 4 doa parts)' & @CRLF _
@@ -237,7 +218,6 @@ Func SetupGemstonesFarm()
 		Error('Party not set up correctly. Team size different than ' & $ID_TEAM_SIZE_LARGE)
 		Return $FAIL
 	EndIf
-	SupportTeamOpenHeroPanels('Gemstones')
 	SetupGemstonesFightOptions()
 	$gemstones_farm_setup = True
 	Info('Preparations complete')
@@ -298,26 +278,12 @@ EndFunc
 Func SetupPlayerGemstonesFarm()
 	If IsTeamAutoSetup() Then Return $SUCCESS
 
-	Local $primary = DllStructGetData(GetMyAgent(), 'Primary')
-	If $primary == $ID_ELEMENTALIST Then
-		If HeroHasTemplate(0, $GEMSTONES_ELEMENTALIST_SKILLBAR) Then
-			Info('Gemstones player: elementalist template already loaded, skipping')
-		Else
-			Info('Players profession is elementalist. Loading recommended elementalist build automatically')
-			LoadSkillTemplate($GEMSTONES_ELEMENTALIST_SKILLBAR)
-			RandomSleep(250)
-		EndIf
-	ElseIf $primary == $ID_MESMER Then
-		If HeroHasTemplate(0, $GEMSTONES_MESMER_SKILLBAR) Then
-			Info('Gemstones player: mesmer template already loaded, skipping')
-		Else
-			Info('Players profession is mesmer. Loading up recommended mesmer build automatically')
-			LoadSkillTemplate($GEMSTONES_MESMER_SKILLBAR)
-			RandomSleep(250)
-		EndIf
-	Else
-		Info('Automatic player build setup is disabled. Assuming that player build is set up manually')
+	If DllStructGetData(GetMyAgent(), 'Primary') <> $ID_ELEMENTALIST Then
+		Warn('Gemstones player: fixed build is elementalist, skipping player build')
+		Return $SUCCESS
 	EndIf
+	LoadSkillTemplateIfNeeded($GEMSTONES_PLAYER_SKILLBAR)
+	Return $SUCCESS
 EndFunc
 
 
@@ -326,31 +292,23 @@ Func SetupTeamGemstonesFarm()
 	If IsTeamAutoSetup() Then Return $SUCCESS
 
 	LeaveParty()
-	AddHero($GEMSTONES_HERO_RAZAH_ID)
-	;~ AddHero($GEMSTONES_HERO_INNO_ID)
-	;~ AddHero($GEMSTONES_HERO_NORGU_ID)
-	AddHero($GEMSTONES_HERO_GWEN_ID)
-	AddHero($GEMSTONES_HERO_BLACKOUT_ID)
-	AddHero($GEMSTONES_HERO_MOW_ID)
-	AddHero($GEMSTONES_HERO_OGDEN_ID)
-	;~ AddHero($GEMSTONES_HERO_TAHLKORA_ID)
-	AddHero($GEMSTONES_HERO_OLIAS_ID)
-	AddHero($GEMSTONES_HERO_XANDRA_ID)
+	Local Const $team[] = [$GEMSTONES_HERO_RAZAH_ID, $GEMSTONES_HERO_GWEN_ID, $GEMSTONES_HERO_XANDRA_ID, $GEMSTONES_HERO_MOW_ID, _
+			$GEMSTONES_HERO_DUNKORO_ID, $GEMSTONES_HERO_OLIAS_ID, $GEMSTONES_HERO_NORGU_ID]
+	For $heroID In $team
+		If AddRequiredHero($heroID) == $FAIL Then Return $FAIL
+	Next
 	RandomSleep(500)
 	If GetPartySize() <> $ID_TEAM_SIZE_LARGE Then
 		Warn('Party not set up correctly. Team size different than ' & $ID_TEAM_SIZE_LARGE)
 		Return $FAIL
 	EndIf
 	If GemstonesLoadHeroTemplate($GEMSTONES_HERO_RAZAH_ID, 'Razah', $GEMSTONES_HERO_RAZAH_TEMPLATE) == $FAIL Then Return $FAIL
-	;~ If GemstonesLoadHeroTemplate($GEMSTONES_HERO_INNO_ID, 'Inno', $GEMSTONES_HERO_INNO_TEMPLATE) == $FAIL Then Return $FAIL
-	;~ If GemstonesLoadHeroTemplate($GEMSTONES_HERO_NORGU_ID, 'Norgu', $GEMSTONES_HERO_NORGU_TEMPLATE) == $FAIL Then Return $FAIL
 	If GemstonesLoadHeroTemplate($GEMSTONES_HERO_GWEN_ID, 'Gwen', $GEMSTONES_HERO_GWEN_TEMPLATE) == $FAIL Then Return $FAIL
-	If GemstonesLoadHeroTemplate($GEMSTONES_HERO_INNO_ID, 'Blackout', $GEMSTONES_HERO_BLACKOUT_TEMPLATE) == $FAIL Then Return $FAIL
-	If GemstonesLoadHeroTemplate($GEMSTONES_HERO_MOW_ID, 'MoW', $GEMSTONES_HERO_MOW_TEMPLATE) == $FAIL Then Return $FAIL
-	If GemstonesLoadHeroTemplate($GEMSTONES_HERO_OGDEN_ID, 'Ogden', $GEMSTONES_HERO_OGDEN_TEMPLATE) == $FAIL Then Return $FAIL
-	;~ If GemstonesLoadHeroTemplate($GEMSTONES_HERO_TAHLKORA_ID, 'Tahlkora', $GEMSTONES_HERO_TAHLKORA_TEMPLATE) == $FAIL Then Return $FAIL
-	If GemstonesLoadHeroTemplate($GEMSTONES_HERO_OLIAS_ID, 'Olias', $GEMSTONES_HERO_OLIAS_TEMPLATE) == $FAIL Then Return $FAIL
 	If GemstonesLoadHeroTemplate($GEMSTONES_HERO_XANDRA_ID, 'Xandra', $GEMSTONES_HERO_XANDRA_TEMPLATE) == $FAIL Then Return $FAIL
+	If GemstonesLoadHeroTemplate($GEMSTONES_HERO_MOW_ID, 'MoW', $GEMSTONES_HERO_MOW_TEMPLATE) == $FAIL Then Return $FAIL
+	If GemstonesLoadHeroTemplate($GEMSTONES_HERO_DUNKORO_ID, 'Dunkoro', $GEMSTONES_HERO_DUNKORO_TEMPLATE) == $FAIL Then Return $FAIL
+	If GemstonesLoadHeroTemplate($GEMSTONES_HERO_OLIAS_ID, 'Olias', $GEMSTONES_HERO_OLIAS_TEMPLATE) == $FAIL Then Return $FAIL
+	If GemstonesLoadHeroTemplate($GEMSTONES_HERO_NORGU_ID, 'Norgu', $GEMSTONES_HERO_NORGU_TEMPLATE) == $FAIL Then Return $FAIL
 	RandomSleep(250)
 	Return $SUCCESS
 EndFunc

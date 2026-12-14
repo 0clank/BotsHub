@@ -1060,17 +1060,16 @@ Func UpdateFarmDescription($farm)
 			GUICtrlSetData($gui_label_farminformations, $FROGGY_FARM_INFORMATIONS)
 		Case 'Gemstones'
 			GUICtrlSetData($gui_edit_characterbuilds, _ 
-				'E:'	& @TAB & $GEMSTONES_ELEMENTALIST_SKILLBAR & @CRLF & _
-				'Me:'	& @TAB & $GEMSTONES_MESMER_SKILLBAR _
+				'E:'	& @TAB & $GEMSTONES_PLAYER_SKILLBAR _
 			)
 			GUICtrlSetData($gui_edit_heroesbuilds, _
-				$GEMSTONES_HERO_OLIAS_TEMPLATE & @CRLF & _
 				$GEMSTONES_HERO_RAZAH_TEMPLATE & @CRLF & _
 				$GEMSTONES_HERO_GWEN_TEMPLATE & @CRLF & _
 				$GEMSTONES_HERO_XANDRA_TEMPLATE & @CRLF & _
 				$GEMSTONES_HERO_MOW_TEMPLATE & @CRLF & _
-				$GEMSTONES_HERO_BLACKOUT_TEMPLATE & @CRLF & _
-				$GEMSTONES_HERO_LIVIA_TEMPLATE _
+				$GEMSTONES_HERO_DUNKORO_TEMPLATE & @CRLF & _
+				$GEMSTONES_HERO_OLIAS_TEMPLATE & @CRLF & _
+				$GEMSTONES_HERO_NORGU_TEMPLATE _
 			)
 			GUICtrlSetData($gui_label_farminformations, $GEMSTONES_FARM_INFORMATIONS)
 		Case 'Gemstone Margonite'
