@@ -152,6 +152,9 @@ Func SharedLootIsKeeper($item)
 	Local $itemType = DllStructGetData($item, 'type')
 	Local $req = GetItemReq($item)
 
+	;~ The loot tab ticks decide which spear mods and inscriptions are worth a slot
+	If $itemType == $ID_TYPE_SPEAR And ContainsValuableUpgrades($item) Then Return True
+
 	;~ A q8 focus or shield only reveals its max stat once identified, so an unidentified one is kept instead of sold unseen
 	If $req == 8 And Not IsIdentified($item) Then
 		Switch $itemType

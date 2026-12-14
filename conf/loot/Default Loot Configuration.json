@@ -1574,7 +1574,7 @@
 					"Fiery (Fire damage)": false,
 					"Icy (Cold damage)": false,
 					"Shocking (Lightning damage)": false,
-					"Barbed (Lengthens Bleeding duration on foes by 33%)": false,
+					"Barbed (Lengthens Bleeding duration on foes by 33%)": true,
 					"Cruel (Lengthens Deep Wound duration on foes by 33%)": false,
 					"Crippling (Lengthens Crippled duration on foes by 33%)": false,
 					"Heavy (Lengthens Weakness duration on foes by 33%)": false,
