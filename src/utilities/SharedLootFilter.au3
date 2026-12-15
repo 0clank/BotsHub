@@ -415,6 +415,8 @@ Func SharedLootShouldSellItem($item)
 	If $itemID == $ID_STONE_SUMMIT_EMBLEM Then Return True
 	;~ Phantom Residue is a dust trophy and a Nicholas item, both of which the default filter keeps
 	If $itemID == $ID_PHANTOM_RESIDUE Then Return True
+	;~ Ettin's Pauldrons are missing from the trophy lists, so the default filter keeps them forever
+	If StringInStr(GetItemName($item), 'Ettin''s Pauldron') Then Return DllStructGetData($item, 'Value') > 0
 	If IsKey($itemID) And $itemID <> $ID_ZAISHEN_KEY Then Return DllStructGetData($item, 'Value') > 0
 	Switch $itemID
 		Case $ID_UNDEAD_BONE, $ID_KRAIT_SKIN, $ID_SENTIENT_VINE, $ID_SKELK_FANG, $ID_SKELK_CLAW, _
