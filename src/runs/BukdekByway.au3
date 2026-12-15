@@ -105,6 +105,9 @@ EndFunc
 Func SetupBukdekBywayFarm()
 	Info('Setting up farm')
 	If TravelToOutpost($ID_KAINENG_CENTER, $district_name) == $FAIL Then Return $FAIL
+	;~ The chest run only works in Normal Mode, so the hard mode option is ignored here
+	If IsHardmodeEnabled() Then Notice('Bukdek Byway: chest run is Normal Mode only, ignoring the hard mode option')
+	SwitchMode($ID_NORMAL_MODE)
 	If SetupPlayerBukdekByway() == $FAIL Then Return $FAIL
 	If SetupTeamBukdekByway() == $FAIL Then Return $FAIL
 

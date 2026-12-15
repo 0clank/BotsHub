@@ -115,7 +115,9 @@ Func SetupPongmeiSinChestFarm()
 	SetupPlayerPongmeiSinChestFarm()
 	SetupTeamPongmeiSinChestFarm()
 
-	SwitchToHardModeIfEnabled()
+	;~ The chest run only works in Normal Mode, so the hard mode option is ignored here
+	If IsHardmodeEnabled() Then Notice('Pongmei Sin: chest run is Normal Mode only, ignoring the hard mode option')
+	SwitchMode($ID_NORMAL_MODE)
 	$pongmei_sin_farm_setup = True
 	Info('Preparations complete')
 	Return $SUCCESS
