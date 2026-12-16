@@ -40,6 +40,7 @@ Global Const $KILROY_ACCEPT_REWARD = 0x835807
 Global Const $KILROY_START_QUEST = 0x835803
 Global Const $KILRAY_ACCEPT_QUEST = 0x835801
 Global Const $KILROY_SKILLBAR = 'Owpi0xjMdTOG6c9t19dARTWDCA'
+Global Const $KILROY_WEAPON_SET = 4
 
 ; Skill Bar Variables
 Global Const $SKILLBAR_BRAWLING_BLOCK = 1
@@ -68,6 +69,8 @@ Func SetupKilroyPlayer()
 		Error('Should run this farm as assassin')
 		Return $FAIL
 	EndIf
+	ChangeWeaponSet($KILROY_WEAPON_SET)
+	RandomSleep(250)
 	If HeroHasTemplate(0, $KILROY_SKILLBAR) Then
 		Info('Kilroy player: template already loaded, skipping')
 		Return $SUCCESS
