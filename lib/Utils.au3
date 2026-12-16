@@ -2395,17 +2395,15 @@ Func GetWindowHandleForProcess($process)
 EndFunc
 
 
-;~ Force the GW window to foreground to ensure its rendering pipeline is active.
-;~ This prevents UI-freeze issues when Windows turns off the screen (power management).
-;~ Returns True if the window was successfully activated.
+;~ An unfocused game keeps rendering, only a minimized one does not, so the window is restored
+;~ only when minimized and the focus stays with whatever the user is doing
 Func ForceGwWindowActive()
 	Local $gwHandle = GetWindowHandle()
 	If Not $gwHandle Then Return False
 	Local $gwState = WinGetState($gwHandle)
-	; Already visible and active — nothing to do
-	If BitAND($gwState, 2) And BitAND($gwState, 8) Then Return True
-	; Minimized — restore first
-	If BitAND($gwState, 16) Then WinSetState($gwHandle, '', @SW_RESTORE)
+	If BitAND($gwState, 2) And Not BitAND($gwState, 16) Then Return True
+	If Not BitAND($gwState, 16) Then Return False
+	WinSetState($gwHandle, '', @SW_RESTORE)
 	WinActivate($gwHandle)
 	Local $activated = WinWaitActive($gwHandle, '', 5)
 	If $activated Then RandomSleep(400)
