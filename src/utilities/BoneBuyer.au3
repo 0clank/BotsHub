@@ -31,7 +31,7 @@ Global Const $BONE_BUYER_BATCH_SIZE = 10
 Global Const $BONE_BUYER_BATCHES = 200
 
 
-;~ Main method: buy 2000 bones and stash them
+;~ Main method: buy 2000 bones and keep them in the inventory
 Func BoneBuyerFarm()
 	Info('Bone Buyer starting')
 	TravelToOutpost($ID_EYE_OF_THE_NORTH, $district_name)
@@ -63,18 +63,10 @@ Func BoneBuyerFarm()
 		RandomSleep(200)
 	Next
 
-	Info('All bones purchased. Depositing gold and stashing materials.')
+	Info('All bones purchased. Depositing gold, keeping the bones in the inventory.')
 	DepositGold()
 	RandomSleep(300)
 
-	Info('Stashing bones in Xunlai Storage')
-	StoreItemsInXunlaiStorage(BoneBuyerShouldStore)
-
-	Info('Bone Buyer complete. Bones in storage.')
+	Info('Bone Buyer complete. Bones stay in the inventory.')
 	Return $PAUSE
-EndFunc
-
-
-Func BoneBuyerShouldStore($item)
-	Return DllStructGetData($item, 'ModelID') == $ID_BONE
 EndFunc

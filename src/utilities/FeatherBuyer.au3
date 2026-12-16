@@ -31,7 +31,7 @@ Global Const $FEATHER_BUYER_BATCH_SIZE = 10
 Global Const $FEATHER_BUYER_BATCHES = 200
 
 
-;~ Main method: buy 2000 feathers and stash them
+;~ Main method: buy 2000 feathers and keep them in the inventory
 Func FeatherBuyerFarm()
 	Info('Feather Buyer starting')
 	TravelToOutpost($ID_EYE_OF_THE_NORTH, $district_name)
@@ -63,18 +63,10 @@ Func FeatherBuyerFarm()
 		RandomSleep(200)
 	Next
 
-	Info('All feathers purchased. Depositing gold and stashing materials.')
+	Info('All feathers purchased. Depositing gold, keeping the feathers in the inventory.')
 	DepositGold()
 	RandomSleep(300)
 
-	Info('Stashing feathers in Xunlai Storage')
-	StoreItemsInXunlaiStorage(FeatherBuyerShouldStore)
-
-	Info('Feather Buyer complete. Feathers in storage.')
+	Info('Feather Buyer complete. Feathers stay in the inventory.')
 	Return $PAUSE
-EndFunc
-
-
-Func FeatherBuyerShouldStore($item)
-	Return DllStructGetData($item, 'ModelID') == $ID_FEATHER
 EndFunc

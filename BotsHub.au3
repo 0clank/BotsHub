@@ -327,6 +327,7 @@ Func RunFarmLoop()
 	Local $inventorySpaceNeeded = $farm[2]
 	$shared_loot_keep_farmed_greens = ($farm_name == 'Focus Hanaku' Or $farm_name == 'Wingstorm' Or $farm_name == 'Brightclaw')
 	$shared_loot_skip_green_weapons = (StringLeft($farm_name, 3) == 'SoO' Or StringLeft($farm_name, 6) == 'Froggy' Or StringLeft($farm_name, 7) == 'Varajar')
+	$shared_loot_keep_bought_materials = (StringLeft($farm_name, 7) == 'Buying ')
 	Local $sooSafetyBypassInventory = (StringLeft($farm_name, 3) == 'SoO' And $soo_skip_next_inventory_management)
 	If $sooSafetyBypassInventory Then
 		Warn('SoO safety mode: skipping this cycle inventory management after critical failure recovery')

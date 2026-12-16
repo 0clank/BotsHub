@@ -31,7 +31,7 @@ Global Const $IRON_BUYER_BATCH_SIZE = 10
 Global Const $IRON_BUYER_BATCHES = 200
 
 
-;~ Main method: buy 2000 iron ingots and stash them
+;~ Main method: buy 2000 iron ingots and keep them in the inventory
 Func IronBuyerFarm()
 	Info('Iron Buyer starting')
 	TravelToOutpost($ID_EYE_OF_THE_NORTH, $district_name)
@@ -63,18 +63,10 @@ Func IronBuyerFarm()
 		RandomSleep(200)
 	Next
 
-	Info('All iron ingots purchased. Depositing gold and stashing materials.')
+	Info('All iron ingots purchased. Depositing gold, keeping the iron ingots in the inventory.')
 	DepositGold()
 	RandomSleep(300)
 
-	Info('Stashing iron ingots in Xunlai Storage')
-	StoreItemsInXunlaiStorage(IronBuyerShouldStore)
-
-	Info('Iron Buyer complete. Iron ingots in storage.')
+	Info('Iron Buyer complete. Iron ingots stay in the inventory.')
 	Return $PAUSE
-EndFunc
-
-
-Func IronBuyerShouldStore($item)
-	Return DllStructGetData($item, 'ModelID') == $ID_IRON_INGOT
 EndFunc

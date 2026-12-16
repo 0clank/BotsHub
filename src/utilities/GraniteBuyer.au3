@@ -31,7 +31,7 @@ Global Const $GRANITE_BUYER_BATCH_SIZE = 10
 Global Const $GRANITE_BUYER_BATCHES = 200
 
 
-;~ Main method: buy 2000 granite slabs and stash them
+;~ Main method: buy 2000 granite slabs and keep them in the inventory
 Func GraniteBuyerFarm()
 	Info('Granite Buyer starting')
 	TravelToOutpost($ID_EYE_OF_THE_NORTH, $district_name)
@@ -63,18 +63,10 @@ Func GraniteBuyerFarm()
 		RandomSleep(200)
 	Next
 
-	Info('All granite slabs purchased. Depositing gold and stashing materials.')
+	Info('All granite slabs purchased. Depositing gold, keeping the granite slabs in the inventory.')
 	DepositGold()
 	RandomSleep(300)
 
-	Info('Stashing granite slabs in Xunlai Storage')
-	StoreItemsInXunlaiStorage(GraniteBuyerShouldStore)
-
-	Info('Granite Buyer complete. Granite slabs in storage.')
+	Info('Granite Buyer complete. Granite slabs stay in the inventory.')
 	Return $PAUSE
-EndFunc
-
-
-Func GraniteBuyerShouldStore($item)
-	Return DllStructGetData($item, 'ModelID') == $ID_GRANITE_SLAB
 EndFunc

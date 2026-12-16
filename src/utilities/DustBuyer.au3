@@ -31,7 +31,7 @@ Global Const $DUST_BUYER_BATCH_SIZE = 10
 Global Const $DUST_BUYER_BATCHES = 200
 
 
-;~ Main method: buy 2000 glittering dust and stash them
+;~ Main method: buy 2000 glittering dust and keep them in the inventory
 Func DustBuyerFarm()
 	Info('Glittering Dust Buyer starting')
 	TravelToOutpost($ID_EYE_OF_THE_NORTH, $district_name)
@@ -63,18 +63,10 @@ Func DustBuyerFarm()
 		RandomSleep(200)
 	Next
 
-	Info('All glittering dust purchased. Depositing gold and stashing materials.')
+	Info('All glittering dust purchased. Depositing gold, keeping the glittering dust in the inventory.')
 	DepositGold()
 	RandomSleep(300)
 
-	Info('Stashing glittering dust in Xunlai Storage')
-	StoreItemsInXunlaiStorage(DustBuyerShouldStore)
-
-	Info('Glittering Dust Buyer complete. Dust in storage.')
+	Info('Glittering Dust Buyer complete. Dust stay in the inventory.')
 	Return $PAUSE
-EndFunc
-
-
-Func DustBuyerShouldStore($item)
-	Return DllStructGetData($item, 'ModelID') == $ID_PILE_OF_GLITTERING_DUST
 EndFunc

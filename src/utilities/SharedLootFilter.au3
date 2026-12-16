@@ -19,6 +19,7 @@
 
 Global $shared_loot_keep_farmed_greens = False
 Global $shared_loot_skip_green_weapons = False
+Global $shared_loot_keep_bought_materials = False
 Global $shared_loot_gold_value_alert = ''
 Global $shared_loot_passage_scroll_inventory_character = 'A R U Intelligence'
 Global Const $shared_loot_keeper_armor_structs[] = [ _
@@ -124,6 +125,13 @@ Func SharedLootIsNightmareSpear($item)
 	If Not StringInStr(GetItemName($item), 'Nightmare Spear') Then Return False
 	Info('Nightmare spear keeper: ' & GetItemName($item) & ' req ' & $req)
 	Return True
+EndFunc
+
+
+;~ The buying farms fill the bag with materials, so storing them would empty the bag they just paid for
+Func SharedLootIsBoughtMaterial($item)
+	Local $modelID = DllStructGetData($item, 'ModelID')
+	Return $modelID == $ID_BONE Or $modelID == $ID_PILE_OF_GLITTERING_DUST Or $modelID == $ID_FEATHER Or $modelID == $ID_GRANITE_SLAB Or $modelID == $ID_IRON_INGOT
 EndFunc
 
 
@@ -446,6 +454,7 @@ Func SharedLootShouldStoreItem($item)
 	If DllStructGetData($item, 'Equipped') > 0 Then Return False
 	If DllStructGetData($item, 'Customized') <> 0 Then Return False
 	If SharedLootKeepsPassageScroll($item) Then Return False
+	If $shared_loot_keep_bought_materials And SharedLootIsBoughtMaterial($item) Then Return False
 	If SharedLootShouldKeepItem($item) Then Return True
 	If IsWeapon($item) Then Return False
 	;~ Anything the filter would sell must not end up in the chest before the next sell

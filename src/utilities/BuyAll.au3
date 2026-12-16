@@ -31,7 +31,7 @@ Global Const $BUY_ALL_BATCH_SIZE = 10
 Global Const $BUY_ALL_BATCHES = 200
 
 
-;~ Main method: buy 2000 iron, 2000 bones, 2000 dust and stash them
+;~ Main method: buy 2000 iron, 2000 bones, 2000 dust and keep them in the inventory
 Func BuyAllFarm()
 	Info('Buy All starting')
 	TravelToOutpost($ID_EYE_OF_THE_NORTH, $district_name)
@@ -94,19 +94,10 @@ Func BuyAllFarm()
 		RandomSleep(200)
 	Next
 
-	Info('All materials purchased. Depositing gold and stashing materials.')
+	Info('All materials purchased. Depositing gold, keeping the materials in the inventory.')
 	DepositGold()
 	RandomSleep(300)
 
-	Info('Stashing iron, bones, and dust in Xunlai Storage')
-	StoreItemsInXunlaiStorage(BuyAllShouldStore)
-
-	Info('Buy All complete. Iron, bones, and dust in storage.')
+	Info('Buy All complete. Iron, bones, and dust stay in the inventory.')
 	Return $PAUSE
-EndFunc
-
-
-Func BuyAllShouldStore($item)
-	Local $modelId = DllStructGetData($item, 'ModelID')
-	Return $modelId == $ID_IRON_INGOT Or $modelId == $ID_BONE Or $modelId == $ID_PILE_OF_GLITTERING_DUST
 EndFunc
