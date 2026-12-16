@@ -111,11 +111,8 @@ Func SetupBukdekBywayFarm()
 	If SetupPlayerBukdekByway() == $FAIL Then Return $FAIL
 	If SetupTeamBukdekByway() == $FAIL Then Return $FAIL
 
-	; One-time re-zone trick: Kaineng -> Bukdek -> Kaineng. Entering and leaving
-	; Bukdek Byway once forces the chest to spawn at its fixed spot on later entries.
-	If BukdekEnterBukdek() == $FAIL Then Return $FAIL
-	MoveTo($BUKDEK_KAINENG_EXIT_X, $BUKDEK_KAINENG_EXIT_Y)
-	If Not WaitMapLoading($ID_KAINENG_CENTER, 10000, 2000) Then Return $FAIL
+	;~ Entering and leaving Bukdek Byway once forces the chest to spawn at its fixed spot on later entries
+	If BukdekRezone() == $FAIL Then Return $FAIL
 
 	$bukdek_farm_setup = True
 	Info('Preparations complete')
@@ -200,12 +197,11 @@ Func BukdekBywayFarmLoop()
 
 	Info('Starting chest farm run')
 
-	; Re-travel to Kaineng Center every run — inventory management may have moved us
-	; to the trade town (Eye of the North) between runs, and we must be in Kaineng
-	; for the Bukdek Byway exit portal.
+	;~ Inventory management may have moved us to the trade town, and that resets the chest spawn
+	Local $arrivedFromOtherOutpost = GetMapID() <> $ID_KAINENG_CENTER
 	If TravelToOutpost($ID_KAINENG_CENTER, $district_name) == $FAIL Then Return $FAIL
+	If $arrivedFromOtherOutpost And BukdekRezone() == $FAIL Then Return $FAIL
 
-	; Enter Bukdek Byway (the one-time re-zone in setup already fixed the chest spawn).
 	If BukdekEnterBukdek() == $FAIL Then Return $FAIL
 	ClearChestsMap()
 
@@ -219,6 +215,15 @@ Func BukdekBywayFarmLoop()
 	Info('Opened ' & ($openedChest ? 1 : 0) & ' chest.')
 
 	Return IsPlayerAlive() ? $SUCCESS : $FAIL
+EndFunc
+
+
+;~ Kaineng -> Bukdek -> Kaineng so the chest spawns at its fixed spot on the next entry
+Func BukdekRezone()
+	If BukdekEnterBukdek() == $FAIL Then Return $FAIL
+	MoveTo($BUKDEK_KAINENG_EXIT_X, $BUKDEK_KAINENG_EXIT_Y)
+	If Not WaitMapLoading($ID_KAINENG_CENTER, 10000, 2000) Then Return $FAIL
+	Return $SUCCESS
 EndFunc
 
 
