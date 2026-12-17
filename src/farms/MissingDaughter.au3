@@ -107,6 +107,11 @@ Global $missing_daughter_log_timer
 
 ;~ Main method for Missing Daughter ele run
 Func MissingDaughterFarm()
+	;~ The setup flag survives a party change, so the heroes have to be seen in the party on every run
+	If $missing_daughter_farm_setup And Not MDSupportTeamInParty() Then
+		Warn('Missing Daughter: support heroes missing from the party, re-running the farm setup')
+		$missing_daughter_farm_setup = False
+	EndIf
 	If Not $missing_daughter_farm_setup And SetupMissingDaughterFarm() == $FAIL Then Return $PAUSE
 	$missing_daughter_log_run_number += 1
 	MDFightLogInit()
@@ -115,6 +120,9 @@ Func MissingDaughterFarm()
 	Local $result = MissingDaughterFarmLoop()
 	MDFightLogWrite('run_end', 'result=' & $result)
 	MDFightLogClose()
+	;~ Leaving the hero panels open over the inventory trip is what makes the next party rebuild crash the client
+	CloseAllPanels()
+	RandomSleep(250)
 	ResignAndReturnToOutpost($ID_THE_MARKETPLACE)
 	Return $result
 EndFunc
@@ -210,6 +218,9 @@ EndFunc
 
 
 Func MDEnsureSoloParty($maxWaitMs = 9000)
+	;~ An open hero panel keeps pointing at a hero that is about to be kicked, which crashes the client
+	CloseAllPanels()
+	RandomSleep(250)
 	Local $timer = TimerInit()
 	SupportTeamKickAllHeroesByIDSweep()
 	KickAllHeroes()
@@ -238,6 +249,17 @@ Func MDTryAddHero($heroID, $heroName)
 	Next
 	Warn('Could not add hero ' & $heroName)
 	Return $FAIL
+EndFunc
+
+
+Func MDSupportTeamInParty()
+	For $attempt = 1 To 3
+		If GetHeroNumberByHeroID($MD_PYRE_ID) <> Null _
+			And GetHeroNumberByHeroID($MD_XANDRA_ID) <> Null _
+			And GetHeroNumberByHeroID($MD_MORGAHN_ID) <> Null Then Return True
+		RandomSleep(300)
+	Next
+	Return False
 EndFunc
 
 

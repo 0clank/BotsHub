@@ -9,9 +9,10 @@ Func SupportTeamDebug($enabled, $message)
 EndFunc
 
 
+;~ Kick only the heroes that are really in the party, a kick for an absent hero leaves the client without party state
 Func SupportTeamKickAllHeroesByIDSweep()
 	For $i = 0 To UBound($HERO_IDS) - 1
-		KickHero($HERO_IDS[$i])
+		If GetHeroNumberByHeroID($HERO_IDS[$i]) <> Null Then KickHero($HERO_IDS[$i])
 	Next
 EndFunc
 
@@ -64,11 +65,23 @@ Func SupportTeamStabilizeAfterTravel($expectedOutpostID, $maxWaitMs = 10000, $po
 EndFunc
 
 
-Func SupportTeamOpenHeroPanels($contextLabel = 'Support team', $hero2Key = '9', $hero4To7Keys = '5|6|7|8')
+;~ Panel keys address a party slot, so a stale hero count would select a hero that is not there
+Func SupportTeamPresentHeroCount()
 	Local $heroCount = GetHeroCount()
-	If $heroCount <= 0 Then Return
+	If $heroCount <= 0 Then Return 0
+	Local $present = 0
+	For $heroIndex = 1 To ($heroCount < 7 ? $heroCount : 7)
+		If _ArraySearch($HERO_IDS, PartyHeroCatalogID($heroIndex)) < 0 Then ExitLoop
+		$present += 1
+	Next
+	Return $present
+EndFunc
 
-	Local $panelCount = $heroCount < 7 ? $heroCount : 7
+
+Func SupportTeamOpenHeroPanels($contextLabel = 'Support team', $hero2Key = '9', $hero4To7Keys = '5|6|7|8')
+	Local $panelCount = SupportTeamPresentHeroCount()
+	If $panelCount <= 0 Then Return
+
 	Info($contextLabel & ': forcing hero panels 1-' & $panelCount & ' visible')
 
 	CloseAllPanels()
@@ -83,12 +96,12 @@ Func SupportTeamOpenHeroPanels($contextLabel = 'Support team', $hero2Key = '9', 
 		Sleep(130 + GetPing())
 	EndIf
 
-	If $panelCount >= 2 Then
+	If $panelCount >= 2 And SupportTeamPresentHeroCount() >= 2 Then
 		SupportTeamSendPanelKey($hero2Key)
 		Sleep(130 + GetPing())
 	EndIf
 
-	If $panelCount >= 3 Then
+	If $panelCount >= 3 And SupportTeamPresentHeroCount() >= 3 Then
 		ToggleHeroPanel(3)
 		Sleep(130 + GetPing())
 	EndIf
@@ -97,7 +110,7 @@ Func SupportTeamOpenHeroPanels($contextLabel = 'Support team', $hero2Key = '9', 
 	If $extraHeroes > 0 Then
 		Local $keys = StringSplit($hero4To7Keys, '|')
 		For $i = 1 To ($extraHeroes < 4 ? $extraHeroes : 4)
-			If $i <= $keys[0] Then
+			If $i <= $keys[0] And SupportTeamPresentHeroCount() >= $i + 3 Then
 				SupportTeamSendPanelKey($keys[$i])
 				Sleep(130 + GetPing())
 			EndIf
