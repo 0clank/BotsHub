@@ -64,6 +64,8 @@ Global Const $MD_MORGAHN_INCOMING = 1
 Global Const $MD_MORGAHN_FALL_BACK = 2
 
 Global Const $MD_TIMEOUT = 130000
+;~ A client that stopped answering leaves the Bukdek travel loop spinning forever
+Global Const $MD_BUKDEK_TRAVEL_TIMEOUT_MS = 3 * 60 * 1000
 ; Strict mode guidance:
 ; - False (recommended): tolerant live farming with fallback behavior.
 ; - True: strict deterministic debugging, fail fast on uncertain chain states.
@@ -377,7 +379,7 @@ Func MissingDaughterFarmLoop()
 	MDAssureHeroPanelsVisible()
 
 	MDFightLogWrite('stage', 'GoToBukdekBywayMissingDaughter')
-	GoToBukdekBywayMissingDaughter()
+	If GoToBukdekBywayMissingDaughter() == $FAIL Then Return $FAIL
 	If Not $missing_daughter_rezone_done Then
 		MDFightLogWrite('stage', 'RezoneBukdekBywayMissingDaughter')
 		If RezoneBukdekBywayMissingDaughter() == $FAIL Then Return $FAIL
@@ -434,7 +436,10 @@ Func RezoneBukdekBywayMissingDaughter()
 	EndIf
 
 	; Re-enter Bukdek immediately.
-	GoToBukdekBywayMissingDaughter()
+	If GoToBukdekBywayMissingDaughter() == $FAIL Then
+		MDFightLogWrite('rezone_fail', 'could_not_reenter_bukdek')
+		Return $FAIL
+	EndIf
 	If GetMapID() <> $ID_BUKDEK_BYWAY Then
 		MDFightLogWrite('rezone_fail', 'could_not_reenter_bukdek')
 		Return $FAIL
@@ -452,7 +457,12 @@ Func GoToBukdekBywayMissingDaughter()
 		AbandonQuest($ID_QUEST_MISSING_DAUGHTER)
 	EndIf
 
+	Local $travelTimer = TimerInit()
 	While GetMapID() <> $ID_BUKDEK_BYWAY
+		If TimerDiff($travelTimer) > $MD_BUKDEK_TRAVEL_TIMEOUT_MS Then
+			MDFightLogWrite('travel_fail', 'bukdek_travel_timeout')
+			Return $FAIL
+		EndIf
 		Info('Moving to Bukdek Byway')
 		MoveTo(16106, 18497)
 		MoveTo(16500, 19400)
@@ -460,6 +470,7 @@ Func GoToBukdekBywayMissingDaughter()
 		RandomSleep(1000)
 		WaitMapLoading($ID_BUKDEK_BYWAY)
 	WEnd
+	Return $SUCCESS
 EndFunc
 
 
