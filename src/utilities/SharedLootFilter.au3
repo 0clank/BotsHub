@@ -307,13 +307,13 @@ Func SharedLootIsKeepableArmor($item)
 EndFunc
 
 
-;~ Old school shields are only worth keeping as gold q8/q9 with two valuable mods
+;~ Old school shields are only worth keeping as gold q8/q9/q13 with two valuable mods
 Func SharedLootIsKeepableOsShield($item, $anyRequirement = False)
 	If IsInscribable($item) Then Return False
 	If GetRarity($item) <> $RARITY_GOLD Then Return False
 	Local $req = GetItemReq($item)
 	If $req < 8 Or $req > 13 Then Return False
-	If Not $anyRequirement And $req > 9 Then Return False
+	If Not $anyRequirement And $req <> 8 And $req <> 9 And $req <> 13 Then Return False
 	Return HasPerfectMods($item)
 EndFunc
 
