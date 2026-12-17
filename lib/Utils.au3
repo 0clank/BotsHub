@@ -2395,15 +2395,13 @@ Func GetWindowHandleForProcess($process)
 EndFunc
 
 
-;~ An unfocused game keeps rendering, only a minimized one does not, so the window is restored
-;~ only when minimized and the focus stays with whatever the user is doing
+;~ A background game stops running its frame loop, so the bot needs the window in the foreground again
 Func ForceGwWindowActive()
 	Local $gwHandle = GetWindowHandle()
 	If Not $gwHandle Then Return False
 	Local $gwState = WinGetState($gwHandle)
-	If BitAND($gwState, 2) And Not BitAND($gwState, 16) Then Return True
-	If Not BitAND($gwState, 16) Then Return False
-	WinSetState($gwHandle, '', @SW_RESTORE)
+	If BitAND($gwState, 2) And BitAND($gwState, 8) Then Return True
+	If BitAND($gwState, 16) Then WinSetState($gwHandle, '', @SW_RESTORE)
 	WinActivate($gwHandle)
 	Local $activated = WinWaitActive($gwHandle, '', 5)
 	If $activated Then RandomSleep(400)
