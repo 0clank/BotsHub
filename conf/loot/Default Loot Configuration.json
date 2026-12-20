@@ -3,6 +3,8 @@
 		"Gold": true,
 		"Consumables": true,
 		"Alcohols": true,
+		"Party": true,
+		"Sweets": true,
 		"Weapons and offhands": {
 			"White": {
 				"Axe": {
@@ -1022,7 +1024,8 @@
 			"Map pieces": false
 		},
 		"Lockpicks": true,
-		"Keys": true
+		"Keys": true,
+		"Miniatures": true
 	},
 	"Identify items": {
 		"Blue": true,
@@ -3253,6 +3256,7 @@
 		"Keys": false
 	},
 	"Buy items": {
+		"Lockpicks": false,
 		"Basic Materials": {
 			"Bone": false,
 			"Bolt of Cloth": false,
@@ -3297,7 +3301,11 @@
 	"Store items": {
 		"Gold": true,
 		"Consumables": false,
-		"Alcohols": true,
+		"Alcohols": {
+			"Minor (1pt)": true,
+			"Major (3pt)": true,
+			"Superior (50pt)": true
+		},
 		"Unidentified gold items": true,
 		"Weapons and offhands": {
 			"White": {
