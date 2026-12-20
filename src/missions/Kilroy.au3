@@ -200,7 +200,7 @@ EndFunc
 
 
 ;~ Move to the coordinates provided, staying close to Kilroy, killing foes and opening chests
-Func KilroyMove($x, $y, $log = '', $openChests = True)
+Func KilroyMove($x, $y, $log = '', $openChests = True, $moveTimeout = 120000)
 	If $log <> '' Then Info($log)
 	IsPlayerStuck(Default, Default, True) ; init internal state
 
@@ -221,9 +221,10 @@ Func KilroyMove($x, $y, $log = '', $openChests = True)
 		EndIf
 
 		; Moving toward destination, but staying close to Kilroy - with timer to complete move
-		If TimerDiff($timer) > 120000 Then
+		;~ Walking to Kilroy only pays off while he can still reach the destination, otherwise both goals contradict each other and the character shuttles back and forth
+		If TimerDiff($timer) > $moveTimeout Then
 			MoveTo($x, $y, 0, KilroySpamBlockSkill)
-		ElseIf GetDistance($me, $kilroy) > 2 * $RANGE_AREA Then
+		ElseIf GetDistance($me, $kilroy) > 2 * $RANGE_AREA And GetDistanceToPoint($kilroy, $x, $y) <= 2 * $RANGE_AREA Then
 			Move(DllStructGetData($kilroy, 'X'), DllStructGetData($kilroy, 'Y'))
 		Else
 			Move($x, $y)
@@ -242,8 +243,11 @@ Func KilroyMove($x, $y, $log = '', $openChests = True)
 		If $openChests Then
 			Local $chest = FindChest($RANGE_EARSHOT)
 			If $chest <> Null Then
-				KilroyMove(DllStructGetData($chest, 'X'), DllStructGetData($chest, 'Y'), 'Found a chest', False)
+				Local $chestID = DllStructGetData($chest, 'ID')
+				If KilroyMove(DllStructGetData($chest, 'X'), DllStructGetData($chest, 'Y'), 'Found a chest', False, 30000) == $FAIL Then Return $FAIL
 				FindAndOpenChests($RANGE_EARSHOT)
+				;~ A chest the character cannot reach stays in the map, so it would be walked to again on every loop pass
+				If $chests_map[$chestID] <> 2 Then $chests_map[$chestID] = 2
 			EndIf
 		EndIf
 		$me = GetMyAgent()
