@@ -1580,14 +1580,14 @@
 					"Heavy (Lengthens Weakness duration on foes by 33%)": false,
 					"Poisonous (Lengthens Poison duration on foes by 33%)": false,
 					"Silencing (Lengthens Dazed duration on foes by 33%)": false,
-					"Furious (Double Adrenaline on hit - Chance 10%)": false,
+					"Furious (Double Adrenaline on hit - Chance 10%)": true,
 					"Sundering (Armor penetration +20% - Chance 20%)": false,
 					"Vampiric 3 (Life Draining 3 Health regeneration -1)": false,
 					"Zealous (Energy gain on hit: 1 Energy regeneration: -1)": false
 				},
 				"Suffix - Grip": {
-					"of Fortitude (Health +30)": false,
-					"Of Defense (Armor +5)": false,
+					"of Fortitude (Health +30)": true,
+					"Of Defense (Armor +5)": true,
 					"Of Shelter (Armor +7 vs physical damage)": false,
 					"Of Warding (Armor +7 vs elemental damage)": false,
 					"Of Enchanting (Enchantments last 20% longer)": false,

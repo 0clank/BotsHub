@@ -846,7 +846,7 @@ Func DefaultCreateValuableModsByWeaponTypeMap()
 		$STRUCT_MOD_OF_THE_NECROMANCER, $STRUCT_MOD_OF_THE_RANGER _
 	]
 	Local Const $spearModsArray		= [ _
-		$STRUCT_MOD_OF_ENCHANTING, _
+		$STRUCT_MOD_FURIOUS, $STRUCT_MOD_OF_FORTITUDE, $STRUCT_MOD_OF_ENCHANTING, $STRUCT_MOD_OF_DEFENSE, _
 		$STRUCT_MOD_OF_THE_NECROMANCER, $STRUCT_MOD_OF_THE_RANGER _
 	]
 	; Redefining types here remove dependency on GWA2_ID - and we only execute this function once
