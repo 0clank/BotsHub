@@ -774,9 +774,9 @@ Func ClearFroggyFloor1()
 		If CheckStuck('Froggy Floor 1 - First loop', $MAX_FROGGY_FARM_DURATION) == $FAIL Then Return $FAIL
 		FroggyWaitUntilPartyAlive()
 		UseMoraleConsumableIfNeeded()
-		MoveAggroAndKillInRange(17619, 2687, 'Moving near duo', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(18168, 4788, 'Killing one from duo', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(18880, 7749, 'Triggering beacon 1', $FROGGY_AGGRO_RANGE)
+		If MoveAggroAndKillInRange(17619, 2687, 'Moving near duo', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(18168, 4788, 'Killing one from duo', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(18880, 7749, 'Triggering beacon 1', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
 
 		Info('Getting blessing')
 		MoveTo(19063, 7875)
@@ -785,32 +785,32 @@ Func ClearFroggyFloor1()
 		Dialog(0x84)
 		RandomSleep(250)
 
-		MoveAggroAndKillInRange(13080, 7822, 'Moving towards nettles cave', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(9946, 6963, 'Nettles cave', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(6078, 4483, 'Nettles cave exit group', $FROGGY_AGGRO_RANGE)
+		If MoveAggroAndKillInRange(13080, 7822, 'Moving towards nettles cave', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(9946, 6963, 'Nettles cave', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(6078, 4483, 'Nettles cave exit group', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
 	WEnd
 
 	While Not FroggyIsRunFailed() And Not IsAgentInRange(GetMyAgent(), -1501, -8590, 1250)
 		If CheckStuck('Froggy Floor 1 - Second loop', $MAX_FROGGY_FARM_DURATION) == $FAIL Then Return $FAIL
 		FroggyWaitUntilPartyAlive()
 		UseMoraleConsumableIfNeeded()
-		MoveAggroAndKillInRange(4960, 1984, 'Triggering beacon 2', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(3567, -278, 'Massive frog cave', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(1763, -607, 'Im getting buried here!', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(224, -2238, 'Massive frog cave exit', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(-1175, -4994, 'Moving through poison jets', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(-115, -8569, 'Ragna-rock n roll!', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(-1501, -8590, 'Triggering beacon 3', $FROGGY_AGGRO_RANGE)
+		If MoveAggroAndKillInRange(4960, 1984, 'Triggering beacon 2', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(3567, -278, 'Massive frog cave', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(1763, -607, 'Im getting buried here!', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(224, -2238, 'Massive frog cave exit', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(-1175, -4994, 'Moving through poison jets', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(-115, -8569, 'Ragna-rock n roll!', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(-1501, -8590, 'Triggering beacon 3', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
 	WEnd
 
 	While Not FroggyIsRunFailed() And Not IsAgentInRange(GetMyAgent(), 7171, -17934, 1250)
 		If CheckStuck('Froggy Floor 1 - Third loop', $MAX_FROGGY_FARM_DURATION) == $FAIL Then Return $FAIL
 		FroggyWaitUntilPartyAlive()
 		UseMoraleConsumableIfNeeded()
-		MoveAggroAndKillInRange(-115, -8569, 'You played two hours and died like this?!', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(1966, -11018, 'Last cave entrance', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(5775, -12761, 'Youre interrupting my calculations', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(6125, -15820, 'Commander, a word...', $FROGGY_AGGRO_RANGE)
+		If MoveAggroAndKillInRange(-115, -8569, 'You played two hours and died like this?!', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(1966, -11018, 'Last cave entrance', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(5775, -12761, 'Youre interrupting my calculations', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(6125, -15820, 'Commander, a word...', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
 		Info('Last cave exit')
 		MoveTo(7171, -17934)
 	WEnd
@@ -857,18 +857,18 @@ Func ClearFroggyFloor2()
 		RandomSleep(250)
 
 		UseMoraleConsumableIfNeeded()
-		MoveAggroAndKillInRange(-10931, -4584, 'Moving in cave', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(-10121, -3175, 'Moving near river ', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(-9646, -1005, 'Going through river ', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(-8548, 601, 'Moving to incubus cave', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(-7217, 3353, 'Incubus cave entrance', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(-8229, 5519, 'Wololo', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(-9434, 8479, 'Help! The crusaders are attacking our trade routes!', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(-8182, 10187, 'La Hire wishes to kill something', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(-6440, 11526, 'The blood on La Hires sword is almost dry!', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(-3963, 10050, 'It is a good day for La Hire to die... ', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(-1992, 11950, 'Ill be back, Saracen dogs!', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(-719, 11140, 'Triggering incubus cave exit beacon', $FROGGY_AGGRO_RANGE)
+		If MoveAggroAndKillInRange(-10931, -4584, 'Moving in cave', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(-10121, -3175, 'Moving near river ', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(-9646, -1005, 'Going through river ', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(-8548, 601, 'Moving to incubus cave', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(-7217, 3353, 'Incubus cave entrance', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(-8229, 5519, 'Wololo', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(-9434, 8479, 'Help! The crusaders are attacking our trade routes!', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(-8182, 10187, 'La Hire wishes to kill something', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(-6440, 11526, 'The blood on La Hires sword is almost dry!', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(-3963, 10050, 'It is a good day for La Hire to die... ', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(-1992, 11950, 'Ill be back, Saracen dogs!', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(-719, 11140, 'Triggering incubus cave exit beacon', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
 	WEnd
 
 	While Not IsAgentInRange(GetMyAgent(), 8398, 4358, 1250)
@@ -886,12 +886,12 @@ Func ClearFroggyFloor2()
 		If CheckStuck('Froggy Floor 2 - Second loop', $MAX_FROGGY_FARM_DURATION) == $FAIL Then Return $FAIL
 		FroggyWaitUntilPartyAlive()
 		UseMoraleConsumableIfNeeded()
-		MoveAggroAndKillInRange(3130, 12731, 'Beetle zone', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(3535, 13860, 'Aiur will be restored', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(5717, 13357, 'Eternal obedience', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(6945, 9820, 'Beetle zone exit', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(8117, 7465, 'Gokir fight', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(8398, 4358, 'Triggering beacon 2', $FROGGY_AGGRO_RANGE)
+		If MoveAggroAndKillInRange(3130, 12731, 'Beetle zone', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(3535, 13860, 'Aiur will be restored', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(5717, 13357, 'Eternal obedience', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(6945, 9820, 'Beetle zone exit', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(8117, 7465, 'Gokir fight', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(8398, 4358, 'Triggering beacon 2', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
 	WEnd
 
 	While Not IsAgentInRange(GetMyAgent(), 19597, -11553, 1250)
@@ -909,14 +909,19 @@ Func ClearFroggyFloor2()
 		If CheckStuck('Froggy Floor 2 - Third loop', $MAX_FROGGY_FARM_DURATION) == $FAIL Then Return $FAIL
 		FroggyWaitUntilPartyAlive()
 		UseMoraleConsumableIfNeeded()
-		MoveAggroAndKillInRange(9829, -1175, 'The Death Fleet descends', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(10932, -5203, 'I hear and obey', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(13305, -6475, 'Target in range.', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(16841, -5619, 'Keyboss', $FROGGY_AGGRO_RANGE)
+		If MoveAggroAndKillInRange(9829, -1175, 'The Death Fleet descends', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(10932, -5203, 'I hear and obey', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(13305, -6475, 'Target in range.', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(16841, -5619, 'Keyboss', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
 
 		RandomSleep(500)
 		PickUpItems()
 		SharedLootCollectDungeonKey(16841, -5619, 'Froggy')
+
+		If Not IsAgentInRange(GetMyAgent(), 16841, -5619, 5000) Then
+			Warn('Froggy Floor 2: respawned away from the keyboss, walking the route again')
+			ContinueLoop
+		EndIf
 
 		Info('Open dungeon door')
 		ClearTarget()
@@ -933,10 +938,10 @@ Func ClearFroggyFloor2()
 			RandomSleep(500)
 		Next
 
-		MoveAggroAndKillInRange(18363, -8696, 'Going to boss area', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(16631, -11655, 'I will do all that must be done', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(19122, -12284, 'Glory to the Firstborn', $FROGGY_AGGRO_RANGE)
-		MoveAggroAndKillInRange(19597, -11553, 'Triggering boss beacon', $FROGGY_AGGRO_RANGE)
+		If MoveAggroAndKillInRange(18363, -8696, 'Going to boss area', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(16631, -11655, 'I will do all that must be done', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(19122, -12284, 'Glory to the Firstborn', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(19597, -11553, 'Triggering boss beacon', $FROGGY_AGGRO_RANGE) == $FAIL Then ContinueLoop
 	WEnd
 
 	Local $largeFroggyAggroRange = $RANGE_SPELLCAST + 300
@@ -971,14 +976,14 @@ Func ClearFroggyFloor2()
 		Info('Boss area')
 		FroggyWaitUntilPartyAlive()
 		UseMoraleConsumableIfNeeded()
-		MoveAggroAndKillInRange(17494, -14149, 'Our enemies will be undone', $largeFroggyAggroRange)
-		MoveAggroAndKillInRange(14641, -15081, 'I live to serve.', $largeFroggyAggroRange)
-		MoveAggroAndKillInRange(13934, -17384, 'The mission is in peril!', $largeFroggyAggroRange)
+		If MoveAggroAndKillInRange(17494, -14149, 'Our enemies will be undone', $largeFroggyAggroRange) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(14641, -15081, 'I live to serve.', $largeFroggyAggroRange) == $FAIL Then ContinueLoop
+		If MoveAggroAndKillInRange(13934, -17384, 'The mission is in peril!', $largeFroggyAggroRange) == $FAIL Then ContinueLoop
 		;~ The Legionnaire crystal goes off for the Bogroot fight no matter what the GUI option says
 		UseSummoningStone(True)
-		MoveAggroAndKillInRange(14365, -17681, 'Boss fight', $largeFroggyAggroRange)
-		FlagMoveAggroAndKillInRange(15286, -17662, 'All hail! King of the losers!', $largeFroggyAggroRange)
-		FlagMoveAggroAndKillInRange(15804, -19107, 'Oh fuck its huge', $largeFroggyAggroRange)
+		If MoveAggroAndKillInRange(14365, -17681, 'Boss fight', $largeFroggyAggroRange) == $FAIL Then ContinueLoop
+		If FlagMoveAggroAndKillInRange(15286, -17662, 'All hail! King of the losers!', $largeFroggyAggroRange) == $FAIL Then ContinueLoop
+		If FlagMoveAggroAndKillInRange(15804, -19107, 'Oh fuck its huge', $largeFroggyAggroRange) == $FAIL Then ContinueLoop
 		RandomSleep(250)
 
 		If $bossAreaPasses >= 12 And TimerDiff($bossAreaTimer) > 240000 Then
