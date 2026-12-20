@@ -376,7 +376,6 @@ EndFunc
 
 Func MissingDaughterFarmLoop()
 	MDFixPlayerWeaponSet()
-	MDAssureHeroPanelsVisible()
 
 	MDFightLogWrite('stage', 'GoToBukdekBywayMissingDaughter')
 	If GoToBukdekBywayMissingDaughter() == $FAIL Then Return $FAIL
@@ -416,11 +415,6 @@ EndFunc
 Func MDFixPlayerWeaponSet()
 	ChangeWeaponSet($MD_PLAYER_WEAPON_SET)
 	RandomSleep(120)
-EndFunc
-
-
-Func MDAssureHeroPanelsVisible()
-	SupportTeamOpenHeroPanels('Missing Daughter')
 EndFunc
 
 
