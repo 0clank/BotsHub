@@ -1291,7 +1291,7 @@
 				"Dance with death (Damage +15% while in a Stance)": false,
 				"Too much information (Damage +15% vs Hexed foes)": false,
 				"To the pain (Damage +15% Armor -10 while attacking)": false,
-				"Brawn over brain (Damage +15% Energy -5)": true,
+				"Brawn over brain (Damage +15% Energy -5)": false,
 				"Vengeance is mine (Damage +20% while Health is below 50%)": false,
 				"Dont fear the reaper (Damage +20% while Hexed)": false,
 				"Dont think twice (Halves casting time of spells)": false,
