@@ -5,6 +5,7 @@ doc/*_manual_recorder.log
 tests/**
 conf/farm/*
 conf/loot/*
+conf/recordings/*
 conf/last_farm.txt
 conf/recent_farms.txt
 !conf/farm/Default Farm Configuration.json

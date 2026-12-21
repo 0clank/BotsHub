@@ -89,6 +89,8 @@ Opt('GUICloseOnESC', False)
 #include '../src/runs/NfQ8ChestRun.au3'
 #include '../src/runs/Tasca.au3'
 #include '../src/titles/LDOA.au3'
+#include '../src/utilities/ActionRecorder.au3'
+#include '../src/utilities/ActionPlayback.au3'
 #include '../src/utilities/Follower.au3'
 #include '../src/utilities/OmniFarmer.au3'
 #include '../src/utilities/TestSuite.au3'
@@ -202,6 +204,15 @@ Global $nav_pending_item = 0
 Global $nav_pending_by_mouse = False
 Global $nav_last_variant[]		; bot index -> farm last picked for that bot
 Global $gui_selected_bot = -1
+
+; Action Recorder / Action Playback settings, shown on the main tab in place of the statistics
+Global Const $GUI_FARM_ACTION_RECORDER = 'Action Recorder'
+Global Const $GUI_FARM_ACTION_PLAYBACK = 'Action Playback'
+Global $gui_panel_recorder, $gui_radio_recorder_builds, $gui_radio_recorder_nobuilds, $gui_input_recorder_name, $gui_button_recorder_folder, $gui_dummy_recordername
+Global $gui_panel_playback, $gui_combo_playback_file, $gui_button_playback_refresh, $gui_label_playback_details, _
+	$gui_radio_playback_builds, $gui_radio_playback_nobuilds, $gui_button_playback_folder
+; Items collected and Titles controls: hidden while a recording tool shows its panel in their place
+Global $gui_stats_first_control, $gui_stats_last_control, $gui_stats_hidden = False
 
 
 ;------------------------------------------------------
@@ -378,6 +389,8 @@ Func CreateMainPage()
 	GUICtrlSetState($gui_label_sharedlootalert, $GUI_HIDE)
 
 	; === Items Looted ===
+	; Control IDs are consecutive: everything from this dummy to the last title value is one block
+	$gui_stats_first_control = GUICtrlCreateDummy()
 	$gui_group_itemslooted = ThemedGroup('Items collected', 300, 10, 330, 310)
 	$gui_label_lockpicks_text = GUICtrlCreateLabel('Lockpicks:', 310, 35, 118, 16, $SS_LEFTNOWORDWRAP)
 	$gui_label_lockpicks_value = GUICtrlCreateLabel('0', 428, 35, 36, 16, $SS_RIGHT)
@@ -456,6 +469,194 @@ Func CreateMainPage()
 	$gui_label_lightbringertitle_value = GUICtrlCreateLabel('0', 586, 391, 36, 16, $SS_RIGHT)
 	$gui_label_sunspeartitle_text = GUICtrlCreateLabel('Sunspear:', 474, 411, 112, 16, $SS_LEFTNOWORDWRAP)
 	$gui_label_sunspeartitle_value = GUICtrlCreateLabel('0', 586, 411, 36, 16, $SS_RIGHT)
+	$gui_stats_last_control = $gui_label_sunspeartitle_value
+
+	CreateActionRecordingPanels()
+EndFunc
+
+
+;~ Settings of Action Recorder and Action Playback: they cover the statistics, which mean nothing for them
+Func CreateActionRecordingPanels()
+	Local $mainPage = $gui_pages[$GUI_PAGE_MAIN]
+	Local $farmTypeTip = 'With builds: the recorded heroes and builds are part of the farm, Playback sets them up in the start outpost' & @CRLF _
+		& 'and casts the recorded skills.' & @CRLF _
+		& 'Without builds (vanquish style): skills are not recorded. Playback keeps your own party and skill bars' & @CRLF _
+		& 'and kills every foe on the way by casting skills 1 to 8, like the vanquish bots.'
+
+	; === Recorder ===
+	$gui_panel_recorder = ThemedPanel(300, 10, 330, 427, $THEME_BG, $mainPage)
+	ThemedGroup('Recorder', 0, 0, 330, 427)
+	Local $label = GUICtrlCreateLabel('Farm type', 12, 26, 300, 16)
+	GUICtrlSetColor($label, $THEME_TEXT_MUTED)
+	$gui_radio_recorder_builds = ThemedRadio('With builds (heroes and builds are part of the farm)', 12, 46, 310)
+	$gui_radio_recorder_nobuilds = ThemedRadio('Without builds (vanquish style, skills 1 to 8)', 12, 70, 310)
+	ThemedTip($gui_radio_recorder_builds, $farmTypeTip)
+	ThemedTip($gui_radio_recorder_nobuilds, $farmTypeTip)
+	$label = GUICtrlCreateLabel('Recording name', 12, 106, 300, 16)
+	GUICtrlSetColor($label, $THEME_TEXT_MUTED)
+	$gui_input_recorder_name = ThemedInput('', 12, 126, 306, 22)
+	_GUICtrlEdit_SetCueBanner(GUICtrlGetHandle($gui_input_recorder_name), 'recording', True)
+	ThemedTip($gui_input_recorder_name, 'File name of the recording, the date is added to it')
+	$label = GUICtrlCreateLabel('Press Start, then play by hand. Pause the bot to end the recording.' & @CRLF & @CRLF _
+		& 'Recorded: path, clicks, NPC talks, dialog choices, pickups, chests, travel, mission entry, weapon sets, ' _
+		& 'difficulty, heroes, henchmen, flags, item use, chat commands, map changes; with builds also skills, ' _
+		& 'their targets and attacks.' & @CRLF & @CRLF _
+		& 'Without builds, Playback fights every foe on the way with skills 1 to 8. Vanquishing? Stop the ' _
+		& 'recording in the vanquished map, Playback then checks it vanquishes it too.' & @CRLF & @CRLF _
+		& 'Dialogs, NPC talks, pickups and travel need packet capture, which is installed when the recording starts.', 12, 162, 306, 216)
+	GUICtrlSetColor($label, $THEME_TEXT_MUTED)
+	$gui_button_recorder_folder = FlatButton('Open recordings folder', 12, 388, 306, 24)
+	GUICtrlSetOnEvent($gui_radio_recorder_builds, 'GuiActionRecordingHandler')
+	GUICtrlSetOnEvent($gui_radio_recorder_nobuilds, 'GuiActionRecordingHandler')
+	GUICtrlSetOnEvent($gui_button_recorder_folder, 'GuiActionRecordingHandler')
+	$gui_dummy_recordername = GUICtrlCreateDummy()
+	GUICtrlSetOnEvent($gui_dummy_recordername, 'GuiActionRecordingHandler')
+
+	; === Playback ===
+	$gui_panel_playback = ThemedPanel(300, 10, 330, 427, $THEME_BG, $mainPage)
+	ThemedGroup('Playback', 0, 0, 330, 427)
+	$label = GUICtrlCreateLabel('Recording', 12, 26, 300, 16)
+	GUICtrlSetColor($label, $THEME_TEXT_MUTED)
+	$gui_combo_playback_file = ThemedCombo('', 12, 46, 228, 22, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
+	$gui_button_playback_refresh = FlatButton('Refresh', 246, 46, 72, 22)
+	$gui_label_playback_details = GUICtrlCreateLabel('', 12, 78, 306, 112)
+	$label = GUICtrlCreateLabel('Farm type', 12, 200, 300, 16)
+	GUICtrlSetColor($label, $THEME_TEXT_MUTED)
+	$gui_radio_playback_builds = ThemedRadio('With builds (sets up recorded heroes and builds)', 12, 220, 310)
+	$gui_radio_playback_nobuilds = ThemedRadio('Without builds (kills foes on the way, skills 1 to 8)', 12, 244, 310)
+	ThemedTip($gui_radio_playback_builds, $farmTypeTip)
+	ThemedTip($gui_radio_playback_nobuilds, $farmTypeTip)
+	$label = GUICtrlCreateLabel('Choosing a recording selects the farm type it was recorded with.' & @CRLF _
+		& 'Without builds, use a build that can be played from skill 1 to 8 (no combos). Consets and summoning ' _
+		& 'stones follow the Options tab.' & @CRLF _
+		& 'Tick Loop Runs on the Options tab to replay it again and again.', 12, 280, 306, 96)
+	GUICtrlSetColor($label, $THEME_TEXT_MUTED)
+	$gui_button_playback_folder = FlatButton('Open recordings folder', 12, 388, 306, 24)
+	GUICtrlSetOnEvent($gui_combo_playback_file, 'GuiActionRecordingHandler')
+	GUICtrlSetOnEvent($gui_button_playback_refresh, 'GuiActionRecordingHandler')
+	GUICtrlSetOnEvent($gui_radio_playback_builds, 'GuiActionRecordingHandler')
+	GUICtrlSetOnEvent($gui_radio_playback_nobuilds, 'GuiActionRecordingHandler')
+	GUICtrlSetOnEvent($gui_button_playback_folder, 'GuiActionRecordingHandler')
+
+	GUISwitch($mainPage)
+EndFunc
+
+
+;~ Show the panel of the selected tool, with its saved settings
+Func UpdateActionRecordingPanels()
+	Local $recorder = $farm_name == $GUI_FARM_ACTION_RECORDER
+	Local $playback = $farm_name == $GUI_FARM_ACTION_PLAYBACK
+	If $recorder Then
+		Local $recorderBuilds = ActionRecordingFarmType('recorder') == $ACTION_FARM_TYPE_BUILDS
+		GUICtrlSetState($gui_radio_recorder_builds, $recorderBuilds ? $GUI_CHECKED : $GUI_UNCHECKED)
+		GUICtrlSetState($gui_radio_recorder_nobuilds, $recorderBuilds ? $GUI_UNCHECKED : $GUI_CHECKED)
+		GUICtrlSetData($gui_input_recorder_name, ActionRecordingSetting('recorder', 'name', ''))
+	EndIf
+	If $playback Then
+		RefreshPlaybackFiles()
+		Local $playbackBuilds = ActionRecordingFarmType('playback') == $ACTION_FARM_TYPE_BUILDS
+		GUICtrlSetState($gui_radio_playback_builds, $playbackBuilds ? $GUI_CHECKED : $GUI_UNCHECKED)
+		GUICtrlSetState($gui_radio_playback_nobuilds, $playbackBuilds ? $GUI_UNCHECKED : $GUI_CHECKED)
+	EndIf
+	; The statistics labels would paint through the panel when they refresh: hide them instead of covering them
+	SetStatisticsVisible(Not ($recorder Or $playback))
+	GUISetState($recorder ? @SW_SHOW : @SW_HIDE, $gui_panel_recorder)
+	GUISetState($playback ? @SW_SHOW : @SW_HIDE, $gui_panel_playback)
+	; GUISetState makes the panel the current window: the main window must stay current
+	GUISwitch($gui_botshub)
+EndFunc
+
+
+;~ Show or hide the Items collected and Titles groups
+Func SetStatisticsVisible($visible)
+	If $gui_stats_hidden == Not $visible Then Return
+	$gui_stats_hidden = Not $visible
+	For $controlID = $gui_stats_first_control + 1 To $gui_stats_last_control
+		GUICtrlSetState($controlID, $visible ? $GUI_SHOW : $GUI_HIDE)
+	Next
+EndFunc
+
+
+;~ Fill the recordings list, keeping the chosen one
+Func RefreshPlaybackFiles()
+	Local $files = ActionRecordingList()
+	Local $chosen = ActionRecordingSetting('playback', 'file', '')
+	Local $found = False
+	Local $list = ''
+	For $file In $files
+		$list &= '|' & $file
+		If $file == $chosen Then $found = True
+	Next
+	If Not $found Then $chosen = UBound($files) > 0 ? $files[0] : ''
+	GUICtrlSetData($gui_combo_playback_file, $list == '' ? '|' : $list, $chosen)
+	If $chosen <> ActionRecordingSetting('playback', 'file', '') Then ActionRecordingSetSetting('playback', 'file', $chosen)
+	UpdatePlaybackDetails()
+EndFunc
+
+
+;~ Summary of the chosen recording, read from its first line only
+Func UpdatePlaybackDetails()
+	Local $fileName = GUICtrlRead($gui_combo_playback_file)
+	If $fileName == '' Then
+		GUICtrlSetData($gui_label_playback_details, 'No recording yet: record one with Action Recorder.')
+		Return ''
+	EndIf
+	Local $file = FileOpen($ACTION_RECORDING_FOLDER & $fileName, $FO_READ + $FO_UTF8)
+	Local $line = $file == -1 ? '' : FileReadLine($file)
+	If $file <> -1 Then FileClose($file)
+	If StringLeft($line, 14) <> '{"recording": ' Then
+		GUICtrlSetData($gui_label_playback_details, 'Not an action recording.')
+		Return ''
+	EndIf
+	If StringRight($line, 1) == ',' Then $line = StringTrimRight($line, 1)
+	Local $header = _JSON_Parse(StringTrimLeft($line, 14))
+	If Not IsMap($header) Then
+		GUICtrlSetData($gui_label_playback_details, 'Not an action recording.')
+		Return ''
+	EndIf
+	Local $start = ActionValue($header, 'start', Null)
+	Local $party = ActionValue($header, 'party', Null)
+	Local $heroes = ActionValue($party, 'heroes', Null)
+	Local $farmType = ActionValue($header, 'farm_type', $ACTION_FARM_TYPE_BUILDS)
+	Local $details = 'Recorded ' & ActionRecordingFarmTypeLabel($farmType) & ' on ' & ActionValue($header, 'created', '?') & @CRLF _
+		& 'Start: ' & ActionValue($start, 'map_name', '?') & (ActionValue($start, 'hard_mode', False) ? ' (hard mode)' : '') & @CRLF _
+		& 'Length: ' & ConvertTimeToMinutesString(ActionValue($header, 'duration_ms', 0)) & ', ' & ActionValue($header, 'event_count', 0) & ' events' & @CRLF _
+		& 'Heroes: ' & (IsArray($heroes) ? UBound($heroes) : 0) & @CRLF _
+		& 'Packet capture: ' & (ActionValue($header, 'packet_capture', False) ? 'yes' : 'no - no dialogs, NPC talks, pickups or travel')
+	If ActionValue($header, 'vanquished', False) Then $details &= @CRLF & 'Ends with the map vanquished'
+	GUICtrlSetData($gui_label_playback_details, $details)
+	Return $farmType
+EndFunc
+
+
+;~ Recorder and playback settings
+Func GuiActionRecordingHandler()
+	Switch @GUI_CtrlId
+		Case $gui_radio_recorder_builds
+			ActionRecordingSetSetting('recorder', 'farm_type', $ACTION_FARM_TYPE_BUILDS)
+		Case $gui_radio_recorder_nobuilds
+			ActionRecordingSetSetting('recorder', 'farm_type', $ACTION_FARM_TYPE_NO_BUILDS)
+		Case $gui_dummy_recordername
+			ActionRecordingSetSetting('recorder', 'name', StringStripWS(GUICtrlRead($gui_input_recorder_name), 3))
+		Case $gui_combo_playback_file
+			ActionRecordingSetSetting('playback', 'file', GUICtrlRead($gui_combo_playback_file))
+			; A new recording brings its own farm type
+			Local $farmType = UpdatePlaybackDetails()
+			If $farmType <> '' Then
+				ActionRecordingSetSetting('playback', 'farm_type', $farmType)
+				GUICtrlSetState($gui_radio_playback_builds, $farmType == $ACTION_FARM_TYPE_BUILDS ? $GUI_CHECKED : $GUI_UNCHECKED)
+				GUICtrlSetState($gui_radio_playback_nobuilds, $farmType == $ACTION_FARM_TYPE_BUILDS ? $GUI_UNCHECKED : $GUI_CHECKED)
+			EndIf
+		Case $gui_button_playback_refresh
+			RefreshPlaybackFiles()
+		Case $gui_radio_playback_builds
+			ActionRecordingSetSetting('playback', 'farm_type', $ACTION_FARM_TYPE_BUILDS)
+		Case $gui_radio_playback_nobuilds
+			ActionRecordingSetSetting('playback', 'farm_type', $ACTION_FARM_TYPE_NO_BUILDS)
+		Case $gui_button_recorder_folder, $gui_button_playback_folder
+			DirCreate($ACTION_RECORDING_FOLDER)
+			ShellExecute($ACTION_RECORDING_FOLDER)
+	EndSwitch
 EndFunc
 
 
@@ -715,6 +916,9 @@ Func WM_COMMAND_Handler($windowHandle, $messageCode, $packedParameters, $control
 			EndIf
 		Case $gui_input_search
 			If $notificationCode = $EN_CHANGE Then GUICtrlSendToDummy($gui_dummy_search)
+		Case $gui_input_recorder_name
+			; Saved on every change: the Start button is a label and never takes the focus away from the input
+			If $notificationCode = $EN_CHANGE Then GUICtrlSendToDummy($gui_dummy_recordername)
 	EndSwitch
 	Return $GUI_RUNDEFMSG
 EndFunc
@@ -1417,6 +1621,10 @@ Func UpdateFarmDescription($farm)
 				'- share account informations (such as effects) with other BotsHub instances')
 		Case 'Storage'
 			GUICtrlSetData($gui_label_farminformations, 'This runs the inventory management without having to run any specific bot.')
+		Case $GUI_FARM_ACTION_RECORDER
+			GUICtrlSetData($gui_label_farminformations, $ACTION_RECORDER_INFORMATIONS)
+		Case $GUI_FARM_ACTION_PLAYBACK
+			GUICtrlSetData($gui_label_farminformations, $ACTION_PLAYBACK_INFORMATIONS)
 		Case 'Tests'
 			GUICtrlSetData($gui_label_farminformations, 'This runs the RunTests function at the top of the TestSuite.au3 file,' & _
 				'allowing you to run anything you want to test.')
@@ -1871,6 +2079,7 @@ Func ApplyConfigToGUI()
 	GUICtrlSetData($gui_combo_characterchoice, $character_name)
 	UpdateBotHeader()
 	UpdateFarmDescription($farm_name)
+	UpdateActionRecordingPanels()
 
 	GUICtrlSetData($gui_combo_weaponslot, $run_options_cache['run.weapon_slot'])
 	GUICtrlSetData($gui_combo_bagscount, $bags_count)

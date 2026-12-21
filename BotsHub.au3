@@ -121,6 +121,8 @@ Opt('MustDeclareVars', True)
 #include 'src/runs/AmFah600SpiritBond.au3'
 #include 'src/runs/BukdekByway.au3'
 #include 'src/titles/LDOA.au3'
+#include 'src/utilities/ActionPlayback.au3'
+#include 'src/utilities/ActionRecorder.au3'
 #include 'src/utilities/Follower.au3'
 #include 'src/utilities/BoneBuyer.au3'
 #include 'src/utilities/BuyAll.au3'
@@ -714,6 +716,8 @@ Func FillFarmMap()
 	AddFarmToFarmMap(	'VSF Perma Tank Thommis',		VSFPermaTankThommisFarm,		5,					$VSF_PERMA_TANK_THOMMIS_FARM_DURATION)
 	AddFarmToFarmMap(	'Warden Farm',					WardenFarm,					5,					$WARDEN_FARM_DURATION)
 	AddFarmToFarmMap(	'War Supply Keiran',			WarSupplyKeiranFarm,			10,					$WAR_SUPPLY_FARM_DURATION)
+	AddFarmToFarmMap(	'Action Recorder',				ActionRecorderFarm,				0,					$ACTION_RECORDER_DURATION)
+	AddFarmToFarmMap(	'Action Playback',				ActionPlaybackFarm,				5,					$ACTION_PLAYBACK_DURATION)
 	AddFarmToFarmMap(	'Manual Mode',					ManualMode,						0,					2 * 60 * 1000)
 	AddFarmToFarmMap(	'Storage',						SharedLootForceInventoryClear,	5,					2 * 60 * 1000)
 	AddFarmToFarmMap(	'Tonic Spammer',				AutomaticTonicConsumer,			5,					30 * 60 * 1000)
