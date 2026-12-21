@@ -20,6 +20,8 @@
 ;   skills being cast, health and energy, and the party with its builds.
 ; Without packet capture, skills are still detected from the skillbar, but dialogs, NPC talks,
 ; pickups and travel cannot be seen.
+; Each kind of action (movement, builds, abilities, dialogs...) is recorded only when ticked on the
+; Main tab, see $ACTION_CATEGORIES. Map changes, position and state are always recorded.
 ;
 ; File: conf/recordings/<name>_<date>.json
 ;   {"recording": {...start state, party, builds...},
@@ -44,8 +46,32 @@ Global Const $ACTION_RECORDING_FORMAT = 'BotsHub action recording'
 Global Const $ACTION_RECORDING_VERSION = 1
 Global Const $ACTION_RECORDING_FOLDER = @ScriptDir & '\conf\recordings\'
 Global Const $ACTION_RECORDING_SETTINGS_FILE = $ACTION_RECORDING_FOLDER & 'settings.ini'
-Global Const $ACTION_FARM_TYPE_BUILDS = 'builds'
-Global Const $ACTION_FARM_TYPE_NO_BUILDS = 'no_builds'
+; Kinds of actions: each one is recorded and replayed or not, as ticked on the Main tab. [key, label, tooltip]
+; Map changes, the position and the state of the player are always recorded.
+Global Const $ACTION_CATEGORIES[][] = [ _
+	['movement',	'Movement',					'The path walked, with the mouse or the keyboard'], _
+	['builds',		'Builds',					'Skill bars and attributes of the player and the heroes:' & @CRLF & 'Playback loads them in the start outpost'], _
+	['party',		'Heroes and henchmen',		'Heroes and henchmen added or kicked, party left:' & @CRLF & 'Playback also sets up the recorded heroes in the start outpost'], _
+	['abilities',	'Abilities and attacks',	'Skills of the player and of the heroes with their targets, attacks, called targets'], _
+	['npcs',		'NPC talks, signposts',		'Talking to NPCs, going to signposts, following players'], _
+	['dialogs',		'Dialogs',					'Dialog choices'], _
+	['pickups',		'Pickups and chests',		'Items picked up, chests opened'], _
+	['travel',		'Travel and missions',		'Travel, district changes, entering missions, returning to the outpost,' & @CRLF & 'normal/hard mode, skipped cinematics'], _
+	['flags',		'Hero flags, behaviour',	'Hero flags, behaviours, locked targets, hero skills switched off'], _
+	['items',		'Items',					'Items used or equipped, buffs dropped'], _
+	['weapons',		'Weapon sets',				'Weapon set swaps'], _
+	['chat',		'Chat commands',			'Chat: Playback only repeats commands such as /resign or /stuck'] _
+]
+
+; How a playback is complete. [key, label]
+Global Const $ACTION_COMPLETION_END = 'end'
+Global Const $ACTION_COMPLETION_MAP = 'map'
+Global Const $ACTION_COMPLETION_VANQUISH = 'vanquish'
+Global Const $ACTION_COMPLETIONS[][] = [ _
+	[$ACTION_COMPLETION_END,		'End of the recording'], _
+	[$ACTION_COMPLETION_MAP,		'Final map reached'], _
+	[$ACTION_COMPLETION_VANQUISH,	'Map vanquished'] _
+]
 
 
 ;~ Setting of the recorder or of the playback, stored next to the recordings
@@ -60,15 +86,99 @@ Func ActionRecordingSetSetting($section, $key, $value)
 EndFunc
 
 
-;~ Farm type chosen for the recorder or the playback: builds or no_builds
-Func ActionRecordingFarmType($section)
-	Local $farmType = ActionRecordingSetting($section, 'farm_type', $ACTION_FARM_TYPE_BUILDS)
-	Return $farmType == $ACTION_FARM_TYPE_NO_BUILDS ? $ACTION_FARM_TYPE_NO_BUILDS : $ACTION_FARM_TYPE_BUILDS
+;~ Kind of action of an event, '' for the events that are always recorded (map changes, state, raw packets...)
+Func ActionRecordingCategory($type)
+	Switch $type
+		Case 'pos', 'move'
+			Return 'movement'
+		Case 'party', 'build_change'
+			Return 'builds'
+		Case 'hero_add', 'hero_kick', 'henchman_add', 'henchman_kick', 'leave_party'
+			Return 'party'
+		Case 'skill', 'hero_skill', 'attack', 'call_target', 'cancel', 'cast', 'target'
+			Return 'abilities'
+		Case 'npc', 'follow', 'signpost'
+			Return 'npcs'
+		Case 'dialog'
+			Return 'dialogs'
+		Case 'pickup', 'open_chest'
+			Return 'pickups'
+		Case 'travel', 'enter_mission', 'enter_foreign_mission', 'return_outpost', 'difficulty', 'skip_cinematic'
+			Return 'travel'
+		Case 'hero_flag', 'flag_all', 'hero_behavior', 'hero_lock_target', 'hero_skill_toggle'
+			Return 'flags'
+		Case 'item_use', 'item_equip', 'drop_buff'
+			Return 'items'
+		Case 'weapon_set'
+			Return 'weapons'
+		Case 'chat'
+			Return 'chat'
+	EndSwitch
+	Return ''
 EndFunc
 
 
-Func ActionRecordingFarmTypeLabel($farmType)
-	Return $farmType == $ACTION_FARM_TYPE_NO_BUILDS ? 'without builds' : 'with builds'
+;~ Ticked kinds of actions of the recorder or of the playback: category -> True/False (all ticked by default)
+Func ActionRecordingCategories($section)
+	Local $categories[]
+	For $i = 0 To UBound($ACTION_CATEGORIES) - 1
+		$categories[$ACTION_CATEGORIES[$i][0]] = ActionRecordingSetting($section, $ACTION_CATEGORIES[$i][0], '1') <> '0'
+	Next
+	Return $categories
+EndFunc
+
+
+;~ Kinds of actions a recording contains
+;~ Recordings made before the checkboxes have a farm type instead: without builds, abilities were not recorded
+Func ActionRecordingRecordedCategories($header)
+	Local $recorded = ActionValue($header, 'recorded', Null)
+	Local $categories[]
+	For $i = 0 To UBound($ACTION_CATEGORIES) - 1
+		Local $key = $ACTION_CATEGORIES[$i][0]
+		If IsMap($recorded) Then
+			$categories[$key] = ActionValue($recorded, $key, True) == True
+		Else
+			$categories[$key] = Not ($key == 'abilities' And ActionValue($header, 'farm_type', '') == 'no_builds')
+		EndIf
+	Next
+	Return $categories
+EndFunc
+
+
+;~ Whether a recording is meant to be replayed killing the foes on the way
+;~ Recordings made before this setting: the ones without builds were played that way
+Func ActionRecordingKillFoes($header)
+	If IsMap($header) And MapExists($header, 'kill_foes') Then Return $header['kill_foes'] == True
+	Return ActionValue($header, 'farm_type', '') == 'no_builds'
+EndFunc
+
+
+;~ Labels of the ticked (or unticked) kinds of actions, comma separated
+Func ActionRecordingCategoryLabels($categories, $ticked = True)
+	Local $text = ''
+	For $i = 0 To UBound($ACTION_CATEGORIES) - 1
+		If ActionValue($categories, $ACTION_CATEGORIES[$i][0], False) <> $ticked Then ContinueLoop
+		$text &= ($text == '' ? '' : ', ') & $ACTION_CATEGORIES[$i][1]
+	Next
+	Return $text == '' ? 'none' : $text
+EndFunc
+
+
+;~ Completion chosen for the playback
+Func ActionRecordingCompletion()
+	Local $completion = ActionRecordingSetting('playback', 'completion', $ACTION_COMPLETION_END)
+	For $i = 0 To UBound($ACTION_COMPLETIONS) - 1
+		If $ACTION_COMPLETIONS[$i][0] == $completion Then Return $completion
+	Next
+	Return $ACTION_COMPLETION_END
+EndFunc
+
+
+Func ActionRecordingCompletionLabel($completion)
+	For $i = 0 To UBound($ACTION_COMPLETIONS) - 1
+		If $ACTION_COMPLETIONS[$i][0] == $completion Then Return $ACTION_COMPLETIONS[$i][1]
+	Next
+	Return $ACTION_COMPLETIONS[0][1]
 EndFunc
 
 
@@ -169,17 +279,14 @@ EndFunc
 
 #Region Recorder
 Global Const $ACTION_RECORDER_INFORMATIONS = 'Records everything you do by hand, so that Action Playback can do it again.' & @CRLF _
-	& '- Choose the farm type and a name on the Main tab, then press Start and play.' & @CRLF _
+	& '- Tick on the Main tab what to record and give the recording a name, then press Start and play.' & @CRLF _
+	& '- Kill foes on the way: Playback will kill every foe in aggro range with skills 1 to 8, like the vanquish bots.' & @CRLF _
 	& '- Press Pause (Pausing after run) to end the recording. The file is saved every few seconds anyway.' & @CRLF _
-	& '- With builds: the player and hero builds and the heroes are part of the farm, Playback sets them up' & @CRLF _
-	& '  and casts the recorded skills.' & @CRLF _
-	& '- Without builds (vanquish style): skills, attacks and targets are not recorded. Playback keeps your' & @CRLF _
-	& '  own bars and party and kills every foe on the way with skills 1 to 8, like the vanquish bots.' & @CRLF _
-	& '  Stop the recording in the vanquished map: Playback then checks that it vanquishes it too.' & @CRLF _
-	& 'Recorded: path walked (mouse and keyboard), clicks, skills with their targets, attacks, NPC talks,' & @CRLF _
-	& 'dialog choices, pickups, chests and signposts, travel, mission entry, weapon sets, hard mode,' & @CRLF _
-	& 'heroes, henchmen, hero flags and behaviours, item use, chat commands, map changes, targets,' & @CRLF _
-	& 'health and energy, and every other packet the client sends (kept raw for later analysis).' & @CRLF _
+	& 'Can be recorded: movement (mouse and keyboard), builds, heroes and henchmen, abilities and attacks,' & @CRLF _
+	& 'NPC talks and signposts, dialogs, pickups and chests, travel and missions, hero flags and behaviours,' & @CRLF _
+	& 'items, weapon sets, chat commands.' & @CRLF _
+	& 'Always recorded: map changes, position, health and energy, whether the map is vanquished at the end,' & @CRLF _
+	& 'and every other packet the client sends (kept raw for later analysis).' & @CRLF _
 	& 'Recordings are stored in conf/recordings.'
 Global Const $ACTION_RECORDER_DURATION = 30 * 60 * 1000
 Global Const $ACTION_RECORDER_TICK_MS = 40
@@ -201,8 +308,8 @@ Global $action_recorder_line_count = 0
 Global $action_recorder_counts[]
 Global $action_recorder_timer = Null
 Global $action_recorder_capture = False
-; Without builds, fights are replayed like the vanquish bots: skills, attacks and targets are not recorded
-Global $action_recorder_builds = True
+; Kinds of actions ticked for recording: category -> True/False
+Global $action_recorder_categories[]
 Global $action_recorder_map = -1
 Global $action_recorder_x = 0
 Global $action_recorder_y = 0
@@ -231,8 +338,7 @@ EndFunc
 
 ;~ Open a new recording: start state, party and builds
 Func ActionRecorderStart()
-	Local $farmType = ActionRecordingFarmType('recorder')
-	$action_recorder_builds = $farmType == $ACTION_FARM_TYPE_BUILDS
+	$action_recorder_categories = ActionRecordingCategories('recorder')
 	Local $name = StringStripWS(ActionRecordingSetting('recorder', 'name', ''), 3)
 	If $name == '' Then $name = 'recording'
 	Local $fileName = StringRegExpReplace($name, '[\\/:*?"<>|]', '_') & '_' & @YEAR & @MON & @MDAY & '_' & @HOUR & @MIN & @SEC & '.json'
@@ -271,9 +377,10 @@ Func ActionRecorderStart()
 	$header['format'] = $ACTION_RECORDING_FORMAT
 	$header['version'] = $ACTION_RECORDING_VERSION
 	$header['name'] = $name
-	$header['farm_type'] = $farmType
+	$header['recorded'] = $action_recorder_categories
+	; Not used while recording: Playback picks it up with the recording
+	$header['kill_foes'] = ActionRecordingSetting('recorder', 'kill_foes', '0') == '1'
 	$header['created'] = @YEAR & '-' & @MON & '-' & @MDAY & ' ' & @HOUR & ':' & @MIN & ':' & @SEC
-	$header['character'] = $character_name
 	$header['start'] = $start
 	$header['party'] = ActionRecordingPartySnapshot()
 	$action_recorder_header = $header
@@ -290,10 +397,13 @@ Func ActionRecorderStart()
 		PacketCaptureStop()
 		Return False
 	EndIf
-	Notice('Recording ' & ActionRecordingFarmTypeLabel($farmType) & ' to ' & $fileName)
+	Notice('Recording to ' & $fileName)
+	Info('Recording: ' & ActionRecordingCategoryLabels($action_recorder_categories))
+	If ActionRecordingCategoryLabels($action_recorder_categories, False) <> 'none' Then _
+		Info('Not recording: ' & ActionRecordingCategoryLabels($action_recorder_categories, False))
+	If $header['kill_foes'] Then Info('Playback will kill the foes on the way with skills 1 to 8')
 	Info('Start: ' & $start['map_name'] & ' (' & $start['x'] & ', ' & $start['y'] & ')' & ($start['hard_mode'] ? ', hard mode' : '') _
 		& ', ' & GetHeroCount() & ' hero(es)')
-	If Not $action_recorder_builds Then Info('Without builds: skills and attacks are not recorded, Playback fights with skills 1 to 8')
 	Info('Play now. Pause the bot to end the recording.')
 	Return True
 EndFunc
@@ -350,7 +460,7 @@ Func ActionRecorderTick()
 
 	ActionRecorderReadPosition()
 	ActionRecorderPath()
-	If $action_recorder_builds Then
+	If ActionValue($action_recorder_categories, 'abilities', True) Then
 		ActionRecorderSkills()
 		ActionRecorderTarget()
 	EndIf
@@ -459,12 +569,7 @@ Func ActionRecorderPacket($packet)
 	For $ignored In $ACTION_RECORDER_IGNORED_HEADERS
 		If $header == $ignored Then Return
 	Next
-	If Not $action_recorder_builds Then
-		Switch $header
-			Case $HEADER_USE_SKILL, $HEADER_USE_HERO_SKILL, $HEADER_ACTION_ATTACK, $HEADER_CALL_TARGET, $HEADER_ACTION_CANCEL
-				Return
-		EndSwitch
-	EndIf
+	; Unticked kinds of actions are left out in ActionRecorderAdd
 	Local $data = $packet['data']
 	Local $event = Null
 
@@ -637,7 +742,7 @@ Func ActionRecorderHeroSkillPacket($data)
 	Next
 	$event['hero'] = $heroIndex
 	$event['slot'] = $slot
-	$event['skill'] = $heroIndex <> 0 And $slot <> 0 ? GetSkillbarSkillID($slot, $heroIndex) : 0
+	$event['skill'] = ($heroIndex <> 0 And $slot <> 0) ? GetSkillbarSkillID($slot, $heroIndex) : 0
 	ActionRecorderDescribeAgent($event, $targetID)
 	Return $event
 EndFunc
@@ -746,6 +851,8 @@ EndFunc
 
 
 Func ActionRecorderAdd($event)
+	Local $category = ActionRecordingCategory($event['type'])
+	If $category <> '' And Not ActionValue($action_recorder_categories, $category, True) Then Return
 	If $action_recorder_line_count >= UBound($action_recorder_lines) Then ReDim $action_recorder_lines[UBound($action_recorder_lines) * 2]
 	$action_recorder_lines[$action_recorder_line_count] = _JSON_GenerateCompact($event)
 	$action_recorder_line_count += 1

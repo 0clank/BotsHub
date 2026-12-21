@@ -16,11 +16,12 @@
 ; - Waiting times of the recording are kept (standing still before a pull, waiting for energy...).
 ; - Agents are not identified by their ID, which changes in every instance: NPCs, foes, items and
 ;   signposts are found again by model and position, heroes by party index, players by name.
-; - With builds: travels to the start outpost, sets up the recorded heroes and loads the recorded
-;   builds, the recorded skills are used by slot.
-; - Without builds (vanquish style): keeps the party and bars of the player. Recorded skills are not
-;   replayed: on the way, every foe in aggro range is fought like the vanquish bots do, by casting
+; - Each kind of action (movement, builds, abilities, dialogs...) is replayed only when ticked.
+;   Builds and heroes are set up in the start outpost; skills are used by slot, or found on the bar
+;   by skill ID when the bar is not the recorded one.
+; - Kill foes on the way: every foe in aggro range is fought like the vanquish bots do, by casting
 ;   skills 1 to 8 (KillFoesInArea), and the recorded pauses of the path are not kept.
+; - Completion: end of the recording, final map of the recording reached, or map vanquished.
 #CE ===========================================================================
 
 #include-once
@@ -38,12 +39,14 @@
 Opt('MustDeclareVars', True)
 
 Global Const $ACTION_PLAYBACK_INFORMATIONS = 'Replays a recording made by Action Recorder.' & @CRLF _
-	& '- Choose the recording and the farm type on the Main tab, then press Start.' & @CRLF _
-	& '- With builds: travels to the start outpost, adds the recorded heroes, loads the recorded builds' & @CRLF _
-	& '  and casts the recorded skills. The path is walked point by point and pauses of the recording are kept.' & @CRLF _
-	& '- Without builds (vanquish style): your party and skill bars are kept. The path is walked and every foe' & @CRLF _
-	& '  in aggro range on the way is killed by casting skills 1 to 8, like the vanquish bots.' & @CRLF _
+	& '- Choose the recording on the Main tab and tick what to replay, then press Start.' & @CRLF _
+	& '  Choosing a recording ticks what it contains and the Kill foes setting it was recorded with.' & @CRLF _
+	& '- Builds and Heroes: the recorded builds and heroes are set up in the start outpost.' & @CRLF _
+	& '  Unticked, your own skill bars and party are kept.' & @CRLF _
+	& '- The path is walked point by point and pauses of the recording are kept.' & @CRLF _
+	& '- Kill foes on the way: every foe in aggro range is killed by casting skills 1 to 8, like the vanquish bots.' & @CRLF _
 	& '  Use a build that can be played from skill 1 to 8 (no combos). Consets and summoning stones follow the options.' & @CRLF _
+	& '- Completes at the end of the recording, when its final map is reached, or when the map is vanquished.' & @CRLF _
 	& '- NPCs, foes, items and signposts are found again by model and position.' & @CRLF _
 	& '- Tick Loop Runs on the Options tab to replay the recording again and again.' & @CRLF _
 	& 'A recording that starts in an explorable area must be started from that area.'
@@ -55,20 +58,21 @@ Global Const $ACTION_PLAYBACK_STOP_PRECISION = 60
 Global Const $ACTION_PLAYBACK_MATCH_RANGE = 2500
 Global Const $ACTION_PLAYBACK_ITEM_RANGE = 800
 Global Const $ACTION_PLAYBACK_DEAD_TIMEOUT_MS = 30000
-; Without builds: heroes can take a while to resurrect the player in the middle of a fight
+; Killing foes on the way: heroes can take a while to resurrect the player in the middle of a fight
 Global Const $ACTION_PLAYBACK_FIGHT_DEAD_TIMEOUT_MS = 120000
-; Without builds: longest pause kept before an action other than walking (NPC talks, dialogs...)
-Global Const $ACTION_PLAYBACK_NO_BUILDS_MAX_WAIT_MS = 5000
+; Killing foes on the way: longest pause kept before an action other than walking (NPC talks, dialogs...)
+Global Const $ACTION_PLAYBACK_FIGHT_MAX_WAIT_MS = 5000
 Global Const $ACTION_PLAYBACK_FIGHT_RANGE = $WIDE_PLAYER_AGGRO_RANGE
 
 ; Events that only describe what happened: they are not replayed
 Global Const $ACTION_PLAYBACK_INFO_EVENTS = '|move|target|state|cast|party|build_change|packet|drop_buff|'
-; Fighting events: without builds, fights are handled like the vanquish bots instead
-Global Const $ACTION_PLAYBACK_FIGHT_EVENTS = '|skill|hero_skill|attack|call_target|cancel|'
 
 Global $action_playback_header = Null
 Global $action_playback_events[0]
-Global $action_playback_builds = True
+; Kinds of actions replayed: ticked and present in the recording, category -> True/False
+Global $action_playback_replay[]
+Global $action_playback_kill_foes = False
+Global $action_playback_completion = $ACTION_COMPLETION_END
 
 
 ;~ Playback bot: one replay of the chosen recording per run
@@ -80,18 +84,33 @@ Func ActionPlaybackFarm()
 	EndIf
 	If Not ActionPlaybackLoad($ACTION_RECORDING_FOLDER & $fileName) Then Return $PAUSE
 
-	Local $farmType = ActionRecordingFarmType('playback')
-	$action_playback_builds = $farmType == $ACTION_FARM_TYPE_BUILDS
-	Local $recordedType = ActionValue($action_playback_header, 'farm_type', $ACTION_FARM_TYPE_BUILDS)
-	Notice('Playing ' & ActionValue($action_playback_header, 'name', $fileName) & ' ' & ActionRecordingFarmTypeLabel($farmType) _
-		& ' (recorded ' & ActionRecordingFarmTypeLabel($recordedType) & ', ' & UBound($action_playback_events) & ' events, ' _
+	ActionPlaybackReadSettings()
+	Notice('Playing ' & ActionValue($action_playback_header, 'name', $fileName) & ' (' & UBound($action_playback_events) & ' events, ' _
 		& ConvertTimeToMinutesString(ActionValue($action_playback_header, 'duration_ms', 0)) & ')')
+	Info('Replaying: ' & ActionRecordingCategoryLabels($action_playback_replay))
+	If $action_playback_kill_foes Then Info('Killing the foes on the way with skills 1 to 8')
+	Info('Complete at: ' & ActionRecordingCompletionLabel($action_playback_completion))
 	If Not ActionValue($action_playback_header, 'packet_capture', False) Then
 		Warn('This recording was made without packet capture: it has no dialogs, NPC talks, pickups or travel')
 	EndIf
 
 	If ActionPlaybackSetup() == $FAIL Then Return $FAIL
 	Return ActionPlaybackRun()
+EndFunc
+
+
+;~ Playback settings: kinds of actions ticked (and in the recording), killing foes, completion
+Func ActionPlaybackReadSettings()
+	Local $ticked = ActionRecordingCategories('playback')
+	Local $recorded = ActionRecordingRecordedCategories($action_playback_header)
+	Local $replay[]
+	For $i = 0 To UBound($ACTION_CATEGORIES) - 1
+		Local $key = $ACTION_CATEGORIES[$i][0]
+		$replay[$key] = $ticked[$key] And $recorded[$key]
+	Next
+	$action_playback_replay = $replay
+	$action_playback_kill_foes = ActionRecordingSetting('playback', 'kill_foes', '0') == '1'
+	$action_playback_completion = ActionRecordingCompletion()
 EndFunc
 
 
@@ -151,11 +170,13 @@ Func ActionPlaybackSetup()
 		If TravelToOutpost($startMap, $district_name) == $FAIL Then Return $FAIL
 	EndIf
 
+	Local $setupParty = $action_playback_replay['party'], $setupBuilds = $action_playback_replay['builds']
 	If GetMapType() == $ID_OUTPOST Then
-		If $action_playback_builds Then ActionPlaybackSetupParty($action_playback_header['party'])
+		If $setupParty Then ActionPlaybackSetupHeroes($action_playback_header['party'])
+		If $setupBuilds Then ActionPlaybackSetupBuilds($action_playback_header['party'])
 		SwitchMode($start['hard_mode'] ? $ID_HARD_MODE : $ID_NORMAL_MODE)
 		RandomSleep(300)
-	ElseIf $action_playback_builds Then
+	ElseIf $setupParty Or $setupBuilds Then
 		Warn('Builds and heroes can only be set up in an outpost: keeping the current ones')
 	EndIf
 
@@ -167,11 +188,18 @@ Func ActionPlaybackSetup()
 EndFunc
 
 
-;~ Recorded heroes, in the recorded order, with the recorded builds
-Func ActionPlaybackSetupParty($party)
+;~ Heroes of a party snapshot, empty array when there are none
+Func ActionPlaybackHeroes($party)
 	Local $noHeroes[0]
 	Local $heroes = ActionValue($party, 'heroes', $noHeroes)
-	If Not IsArray($heroes) Then $heroes = $noHeroes
+	If Not IsArray($heroes) Then Return $noHeroes
+	Return $heroes
+EndFunc
+
+
+;~ Recorded heroes, in the recorded order
+Func ActionPlaybackSetupHeroes($party)
+	Local $heroes = ActionPlaybackHeroes($party)
 	Local $sameHeroes = GetHeroCount() == UBound($heroes)
 	For $i = 0 To UBound($heroes) - 1
 		If Not $sameHeroes Then ExitLoop
@@ -187,7 +215,12 @@ Func ActionPlaybackSetupParty($party)
 			RandomSleep(300)
 		Next
 	EndIf
+EndFunc
 
+
+;~ Recorded builds of the player and of the heroes; a hero gets its build only if it is in the same place of the party
+Func ActionPlaybackSetupBuilds($party)
+	Local $heroes = ActionPlaybackHeroes($party)
 	Local $playerBuild = ActionValue($party, 'player_build', '')
 	If $playerBuild <> '' And Not HeroHasTemplate(0, $playerBuild) Then
 		Info('Loading player build ' & $playerBuild)
@@ -197,6 +230,10 @@ Func ActionPlaybackSetupParty($party)
 	For $hero In $heroes
 		Local $build = ActionValue($hero, 'build', '')
 		If $build == '' Or $hero['index'] > GetHeroCount() Or HeroHasTemplate($hero['index'], $build) Then ContinueLoop
+		If PartyHeroCatalogID($hero['index']) <> $hero['hero_id'] Then
+			Warn($hero['name'] & ' is not hero ' & $hero['index'] & ' of the party: its build is not loaded')
+			ContinueLoop
+		EndIf
 		Info('Loading build of ' & $hero['name'])
 		LoadSkillTemplate($build, $hero['index'])
 		RandomSleep(300)
@@ -209,7 +246,7 @@ Func ActionPlaybackRun()
 	Local $count = UBound($action_playback_events)
 	Local $previousTime = 0
 	Local $clock = TimerInit()
-	Local $recordedVanquish = False
+	Local $finalMapIndex = ActionPlaybackFinalMapIndex()
 	For $i = 0 To $count - 1
 		If $runtime_status <> 'RUNNING' Then Return $PAUSE
 		Local $event = $action_playback_events[$i]
@@ -217,43 +254,85 @@ Func ActionPlaybackRun()
 		If Not ActionPlaybackIsReplayed($type) Then ContinueLoop
 
 		; Wait as long as the player did between the previous action and this one
-		; Without builds, the time spent walking and fighting is not the recorded one: only short pauses before actions are kept
-		If $type <> 'map' And ($action_playback_builds Or $type <> 'pos') Then
+		; When killing foes, the time spent walking and fighting is not the recorded one: only short pauses before actions are kept
+		If $type <> 'map' And Not ($action_playback_kill_foes And $type == 'pos') Then
 			Local $wait = $event['t'] - $previousTime - TimerDiff($clock)
-			Local $maxWait = $action_playback_builds ? $ACTION_PLAYBACK_MAX_WAIT_MS : $ACTION_PLAYBACK_NO_BUILDS_MAX_WAIT_MS
+			Local $maxWait = $action_playback_kill_foes ? $ACTION_PLAYBACK_FIGHT_MAX_WAIT_MS : $ACTION_PLAYBACK_MAX_WAIT_MS
 			If $wait > 0 And Not ActionPlaybackSleep(_Min($wait, $maxWait)) Then Return $PAUSE
 		EndIf
 		$previousTime = $event['t']
 		$clock = TimerInit()
 
-		; Without builds, foes met on the way are killed before going on
-		If Not $action_playback_builds And $type <> 'map' And $type <> 'stop' Then
+		; Foes met on the way are killed before going on
+		If $action_playback_kill_foes And $type <> 'map' And $type <> 'stop' Then
 			If ActionPlaybackFight() == $FAIL Then Return $FAIL
 			If $runtime_status <> 'RUNNING' Then Return $PAUSE
 		EndIf
 
 		If ActionPlaybackEvent($event, $i) == $FAIL Then Return $FAIL
 		If $type == 'map' Then $clock = TimerInit()
-		If $type == 'stop' Then
-			$recordedVanquish = ActionValue($event, 'vanquished', False)
-			ExitLoop
-		EndIf
+		If $type == 'stop' Then ExitLoop
+
+		; Completion before the end of the recording
+		Switch $action_playback_completion
+			Case $ACTION_COMPLETION_MAP
+				If $i == $finalMapIndex And $runtime_status == 'RUNNING' Then Return ActionPlaybackComplete('Reached ' & ActionRecordingMapName(GetMapID()))
+			Case $ACTION_COMPLETION_VANQUISH
+				If ActionPlaybackIsVanquished() Then Return ActionPlaybackComplete('Map has been fully vanquished')
+		EndSwitch
 
 		If ActionPlaybackWaitWhileDead() == $FAIL Then Return $FAIL
 	Next
-	Return ActionPlaybackFinish($recordedVanquish)
+	Return ActionPlaybackFinish()
 EndFunc
 
 
-;~ True for the events that are replayed with the chosen farm type
+;~ True for the events of the kinds of actions replayed
 Func ActionPlaybackIsReplayed($type)
 	If StringInStr($ACTION_PLAYBACK_INFO_EVENTS, '|' & $type & '|') Then Return False
-	If Not $action_playback_builds And StringInStr($ACTION_PLAYBACK_FIGHT_EVENTS, '|' & $type & '|') Then Return False
-	Return True
+	Local $category = ActionRecordingCategory($type)
+	If $category == '' Then Return True
+	Return ActionValue($action_playback_replay, $category, True) == True
 EndFunc
 
 
-;~ Without builds: kill the foes in aggro range like the vanquish bots, casting skills 1 to 8, then pick up the loot
+;~ Index of the last map change of the recording, -1 when it stays in its start map
+Func ActionPlaybackFinalMapIndex()
+	For $i = UBound($action_playback_events) - 1 To 0 Step -1
+		Local $event = $action_playback_events[$i]
+		If $event['type'] == 'map' Then Return $i
+	Next
+	Return -1
+EndFunc
+
+
+;~ Map in which the recording ends
+Func ActionPlaybackFinalMap()
+	Local $index = ActionPlaybackFinalMapIndex()
+	If $index == -1 Then
+		Local $start = $action_playback_header['start']
+		Return $start['map']
+	EndIf
+	Local $event = $action_playback_events[$index]
+	Return $event['map']
+EndFunc
+
+
+;~ Vanquish counter of an explorable area in hard mode at zero, after at least one kill (it reads 0 while the map loads)
+Func ActionPlaybackIsVanquished()
+	If GetMapType() <> $ID_EXPLORABLE Or Not GetIsHardMode() Then Return False
+	Return GetFoesKilled() > 0 And GetFoesToKill() == 0
+EndFunc
+
+
+Func ActionPlaybackComplete($message)
+	Notice($message)
+	Notice('Playback finished')
+	Return $SUCCESS
+EndFunc
+
+
+;~ Kill the foes in aggro range like the vanquish bots, casting skills 1 to 8, then pick up the loot
 Func ActionPlaybackFight()
 	If GetMapType() <> $ID_EXPLORABLE Or IsPlayerDead() Then Return $SUCCESS
 	If CountFoesInRangeOfAgent(GetMyAgent(), $ACTION_PLAYBACK_FIGHT_RANGE) == 0 Then Return $SUCCESS
@@ -274,10 +353,10 @@ EndFunc
 Func ActionPlaybackWaitWhileDead()
 	If GetMapType() <> $ID_EXPLORABLE Or Not IsPlayerDead() Then Return $SUCCESS
 	Warn('Player is dead, waiting to be resurrected')
-	Local $timeout = $action_playback_builds ? $ACTION_PLAYBACK_DEAD_TIMEOUT_MS : $ACTION_PLAYBACK_FIGHT_DEAD_TIMEOUT_MS
+	Local $timeout = $action_playback_kill_foes ? $ACTION_PLAYBACK_FIGHT_DEAD_TIMEOUT_MS : $ACTION_PLAYBACK_DEAD_TIMEOUT_MS
 	Local $deadTimer = TimerInit()
 	While IsPlayerDead() And TimerDiff($deadTimer) < $timeout And $runtime_status == 'RUNNING'
-		If Not $action_playback_builds And IsPlayerAndPartyWiped() Then ExitLoop
+		If $action_playback_kill_foes And IsPlayerAndPartyWiped() Then ExitLoop
 		Sleep(500)
 	WEnd
 	If $runtime_status <> 'RUNNING' Then Return $SUCCESS
@@ -289,22 +368,33 @@ Func ActionPlaybackWaitWhileDead()
 EndFunc
 
 
-;~ End of the recording: a recording that vanquished its map must vanquish it again
-Func ActionPlaybackFinish($recordedVanquish)
-	If Not $action_playback_builds Then
+;~ End of the recording: success, unless the chosen completion was not reached
+Func ActionPlaybackFinish()
+	If $action_playback_kill_foes Then
 		; Last foes around the end point
 		If ActionPlaybackFight() == $FAIL Then Return $FAIL
 		If $runtime_status <> 'RUNNING' Then Return $PAUSE
 	EndIf
-	If $recordedVanquish And GetMapType() == $ID_EXPLORABLE Then
-		If Not GetAreaVanquished() Then
-			Error('The map has not been completely vanquished: ' & GetFoesToKill() & ' foe(s) left')
-			Return $FAIL
-		EndIf
-		Notice('Map has been fully vanquished')
-	EndIf
-	Notice('Playback finished')
-	Return $SUCCESS
+	Switch $action_playback_completion
+		Case $ACTION_COMPLETION_MAP
+			Local $finalMap = ActionPlaybackFinalMap()
+			If GetMapID() <> $finalMap Then
+				Error('Playback ended in ' & ActionRecordingMapName(GetMapID()) & ' instead of ' & ActionRecordingMapName($finalMap))
+				Return $FAIL
+			EndIf
+			Return ActionPlaybackComplete('Reached ' & ActionRecordingMapName($finalMap))
+		Case $ACTION_COMPLETION_VANQUISH
+			If GetMapType() <> $ID_EXPLORABLE Or Not GetIsHardMode() Then
+				Error('Playback ended outside of an explorable area in hard mode: nothing was vanquished')
+				Return $FAIL
+			EndIf
+			If Not ActionPlaybackIsVanquished() Then
+				Error('The map has not been completely vanquished: ' & GetFoesToKill() & ' foe(s) left')
+				Return $FAIL
+			EndIf
+			Return ActionPlaybackComplete('Map has been fully vanquished')
+	EndSwitch
+	Return ActionPlaybackComplete('End of the recording')
 EndFunc
 
 
@@ -360,18 +450,18 @@ Func ActionPlaybackEvent($event, $index)
 		Case 'return_outpost'
 			ReturnToOutpost()
 		Case 'leave_party'
-			If $action_playback_builds Then LeaveParty()
+			LeaveParty()
 		Case 'weapon_set'
 			SendPacket(0x8, $HEADER_SWITCH_SET, $event['set'])
 			RandomSleep(150)
 		Case 'difficulty'
 			SwitchMode($event['mode'])
 		Case 'hero_add'
-			If $action_playback_builds Then AddHero($event['hero_id'])
+			AddHero($event['hero_id'])
 		Case 'hero_kick'
-			If $action_playback_builds Then KickHero($event['hero_id'])
+			KickHero($event['hero_id'])
 		Case 'henchman_add', 'henchman_kick'
-			If $action_playback_builds Then ActionPlaybackHenchman($event)
+			ActionPlaybackHenchman($event)
 		Case 'hero_flag'
 			If $event['hero'] <= 0 Or $event['hero'] > GetHeroCount() Then Return $SUCCESS
 			If $event['clear'] Then
@@ -462,8 +552,8 @@ Func ActionPlaybackWaitMap($event)
 		Sleep(250)
 	WEnd
 	RandomSleep(1500)
-	; Without builds, explorable areas are started like the vanquish bots do (both follow the run options)
-	If Not $action_playback_builds And GetMapType() == $ID_EXPLORABLE Then
+	; When killing foes, explorable areas are started like the vanquish bots do (both follow the run options)
+	If $action_playback_kill_foes And GetMapType() == $ID_EXPLORABLE Then
 		If GetIsHardMode() Then UseConset()
 		UseSummoningStone()
 	EndIf
@@ -471,10 +561,10 @@ Func ActionPlaybackWaitMap($event)
 EndFunc
 
 
-;~ Skill of the player: by slot with builds, by skill ID without
+;~ Skill of the player: by its recorded slot, or found on the bar by skill ID when the bar is not the recorded one
 Func ActionPlaybackSkill($event)
 	Local $skillID = $event['skill']
-	Local $slot = $action_playback_builds ? $event['slot'] : 0
+	Local $slot = ActionValue($event, 'slot', 0)
 	If $slot < 1 Or $slot > 8 Or GetSkillbarSkillID($slot) <> $skillID Then $slot = ActionRecordingSkillSlot($skillID)
 	If $slot == 0 Then
 		Warn('Skill ' & $skillID & ' is not on the skill bar, skipped')
@@ -522,11 +612,11 @@ Func ActionPlaybackPickUp($event)
 		$bestDistance = $distance
 	Next
 	If $bestItem == Null Then
-		; Without builds, the loot is usually picked up already after the fight
-		If $action_playback_builds Then
-			ActionPlaybackMissing($event, 'item')
-		Else
+		; When killing foes, the loot is usually picked up already after the fight
+		If $action_playback_kill_foes Then
 			Debug('Playback: item ' & $model & ' already picked up or gone')
+		Else
+			ActionPlaybackMissing($event, 'item')
 		EndIf
 		Return
 	EndIf
