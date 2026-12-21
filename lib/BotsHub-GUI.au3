@@ -889,6 +889,8 @@ Func RefreshCampaignPanel()
 		$row = $lastRow + 1
 	WEnd
 	If $startLabel == '' And $stepCount > 0 Then $startLabel = CampaignStepLabel($steps, 0)
+	If $stepCount == 0 Then $lines = 'No steps yet.' & @CRLF & 'Record them with Action Recorder, choosing ' & $campaign _
+		& ' as campaign, then move the files to src/campaign and press Reload.'
 	GUICtrlSetData($gui_combo_campaign_start, $startList == '' ? '|' : $startList, $startLabel)
 	GUICtrlSetData($gui_combo_campaign_stop, $stopList, $stopLabel)
 	GUICtrlSetData($gui_edit_campaign_steps, $lines)

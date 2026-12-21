@@ -141,7 +141,7 @@ that category and plays exactly what was recorded (the Action Playback settings 
 Press **Reload** next to the bot search box to pick up new files without restarting.
 
 ### Campaign chains
-Recordings in `src/campaign` (subfolders allowed) are chained into one **Campaign** bot per campaign.
+The **Campaign** category lists Prophecies, Factions, Nightfall and EotN (plus any other campaign found in the file names). Recordings in `src/campaign` (subfolders allowed) are chained into the bot of their campaign.
 Name the files `<index>_<campaign>_<class or faction>_<name>.json`, which Action Recorder does for you
 when a campaign is chosen on its Main tab:
 - `0001_Prophecies_All_Leaving Ascalon.json`: step 1, played by every class (`All`, or no class part at all)

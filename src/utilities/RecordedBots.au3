@@ -87,9 +87,18 @@ Func RecordedBotsScan()
 		RecordedBotsScanFolder($rows, $files, $RECORDED_BOTS_FOLDERS[$i][0], $RECORDED_BOTS_FOLDERS[$i][1])
 	Next
 
+	; The known campaigns are always listed, even before any step is recorded, then the other campaigns found
 	Local $campaignSteps = CampaignReadSteps()
-	Local $campaignNames = MapKeys($campaignSteps)
-	If UBound($campaignNames) > 1 Then _ArraySort($campaignNames)
+	Local $otherNames[0]
+	Local $foundNames = MapKeys($campaignSteps)
+	For $i = 0 To UBound($foundNames) - 1
+		If _ArraySearch($CAMPAIGN_NAMES, $foundNames[$i]) == -1 Then _ArrayAdd($otherNames, $foundNames[$i])
+	Next
+	If UBound($otherNames) > 1 Then _ArraySort($otherNames)
+	Local $campaignNames = $CAMPAIGN_NAMES
+	For $i = 0 To UBound($otherNames) - 1
+		_ArrayAdd($campaignNames, $otherNames[$i])
+	Next
 	For $i = 0 To UBound($campaignNames) - 1
 		Local $farm = $CAMPAIGN_FARM_PREFIX & $campaignNames[$i]
 		$campaigns[$farm] = $campaignNames[$i]
