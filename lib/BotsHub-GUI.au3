@@ -91,6 +91,7 @@ Opt('GUICloseOnESC', False)
 #include '../src/titles/LDOA.au3'
 #include '../src/utilities/ActionRecorder.au3'
 #include '../src/utilities/ActionPlayback.au3'
+#include '../src/utilities/RecordedBots.au3'
 #include '../src/utilities/Follower.au3'
 #include '../src/utilities/OmniFarmer.au3'
 #include '../src/utilities/TestSuite.au3'
@@ -208,9 +209,18 @@ Global $gui_selected_bot = -1
 ; Action Recorder / Action Playback settings, shown on the main tab in place of the statistics
 Global Const $GUI_FARM_ACTION_RECORDER = 'Action Recorder'
 Global Const $GUI_FARM_ACTION_PLAYBACK = 'Action Playback'
-Global $gui_panel_recorder, $gui_checkbox_recorder_killfoes, $gui_input_recorder_name, $gui_button_recorder_folder, $gui_dummy_recordername
+Global $gui_panel_recorder, $gui_checkbox_recorder_killfoes, $gui_input_recorder_name, $gui_button_recorder_folder, $gui_dummy_recordername, _
+	$gui_combo_recorder_campaign, $gui_combo_recorder_class, $gui_combo_recorder_faction, $gui_input_recorder_index, $gui_label_recorder_file
 Global $gui_panel_playback, $gui_combo_playback_file, $gui_button_playback_refresh, $gui_label_playback_details, _
 	$gui_checkbox_playback_killfoes, $gui_combo_playback_completion, $gui_button_playback_folder
+; Campaign bots settings, shown on the main tab in place of the statistics
+Global $gui_panel_campaign, $gui_combo_campaign_class, $gui_combo_campaign_faction, $gui_combo_campaign_start, $gui_combo_campaign_stop, _
+	$gui_edit_campaign_steps, $gui_label_campaign_details, $gui_button_campaign_refresh, $gui_button_campaign_folder
+Global Const $GUI_CAMPAIGN_NONE = 'None'
+Global Const $GUI_CAMPAIGN_EVERY_CLASS = 'Every class'
+Global Const $GUI_CAMPAIGN_CHARACTER_CLASS = 'Character''s class'
+Global Const $GUI_CAMPAIGN_LAST_STEP = 'Last step'
+Global $gui_button_reload_recordings
 ; One checkbox per kind of action ($ACTION_CATEGORIES): what is recorded, what is replayed
 Global $gui_checkboxes_recorder[UBound($ACTION_CATEGORIES)], $gui_checkboxes_playback[UBound($ACTION_CATEGORIES)]
 ; Items collected and Titles controls: hidden while a recording tool shows its panel in their place
@@ -223,7 +233,7 @@ Global $gui_stats_first_control, $gui_stats_last_control, $gui_stats_hidden = Fa
 ;------------------------------------------------------
 Func CreateBotsHubGUI()
 	ThemeInit()
-	CatalogInit($farm_map)
+	CatalogInit($farm_map, $recorded_bot_rows)
 	$nav_expanded[$RECENT_FARMS_CATEGORY] = True
 
 	; -1, -1 automatically positions GUI in the middle of the screen
@@ -286,9 +296,12 @@ EndFunc
 Func CreateNavigationPanel()
 	Local $height = $GUI_HEIGHT - $GUI_TOPBAR_HEIGHT
 	$gui_panel_nav = ThemedPanel(0, $GUI_TOPBAR_HEIGHT, $GUI_SIDEBAR_WIDTH, $height, $THEME_BG_PANEL, $gui_botshub)
-	$gui_input_search = ThemedInput('', 12, 12, $GUI_SIDEBAR_WIDTH - 25, 24)
+	$gui_input_search = ThemedInput('', 12, 12, $GUI_SIDEBAR_WIDTH - 82, 24)
 	_GUICtrlEdit_SetCueBanner(GUICtrlGetHandle($gui_input_search), 'Search bots', True)
 	ThemedTip($gui_input_search, 'Filter bots by name or variant')
+	$gui_button_reload_recordings = FlatButton('Reload', $GUI_SIDEBAR_WIDTH - 64, 12, 51, 24)
+	ThemedTip($gui_button_reload_recordings, 'Reload the recordings of the src folders: recorded bots and campaigns')
+	GUICtrlSetOnEvent($gui_button_reload_recordings, 'GuiNavigationHandler')
 	$gui_tree_nav = ThemedTreeView(6, 46, $GUI_SIDEBAR_WIDTH - 13, $height - 54, _
 		BitOR($TVS_HASBUTTONS, $TVS_LINESATROOT, $TVS_SHOWSELALWAYS, $TVS_FULLROWSELECT, $TVS_DISABLEDRAGDROP), 0, $THEME_BG_PANEL)
 	_GUICtrlTreeView_SetHeight(GUICtrlGetHandle($gui_tree_nav), 22)
@@ -492,15 +505,50 @@ Func CreateActionRecordingPanels()
 		& 'is killed by casting skills 1 to 8, and the loot is picked up after the fight.' & @CRLF _
 		& 'Use a build that can be played from skill 1 to 8 (no combos). It can still be changed in Playback.')
 	GUICtrlSetOnEvent($gui_checkbox_recorder_killfoes, 'GuiActionRecordingHandler')
-	$label = GUICtrlCreateLabel('Recording name', 12, 210, 300, 16)
+	$label = GUICtrlCreateLabel('Campaign', 12, 206, 150, 16)
 	GUICtrlSetColor($label, $THEME_TEXT_MUTED)
-	$gui_input_recorder_name = ThemedInput('', 12, 228, 306, 22)
+	$label = GUICtrlCreateLabel('Class', 168, 206, 150, 16)
+	GUICtrlSetColor($label, $THEME_TEXT_MUTED)
+	$gui_combo_recorder_campaign = ThemedCombo('', 12, 222, 150, 22, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
+	ThemedTip($gui_combo_recorder_campaign, 'Campaign step: the file is named <index>_<campaign>_<class or faction>_<name>.json,' & @CRLF _
+		& 'for the Campaign bots once moved to src/campaign. None: an ordinary recording, dated.')
+	GUICtrlSetOnEvent($gui_combo_recorder_campaign, 'GuiActionRecordingHandler')
+	$gui_combo_recorder_class = ThemedCombo('', 168, 222, 150, 22, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
+	ThemedTip($gui_combo_recorder_class, 'Class the step is for. Every class: a generic step that every character plays.')
+	GUICtrlSetOnEvent($gui_combo_recorder_class, 'GuiActionRecordingHandler')
+	$label = GUICtrlCreateLabel('Faction', 12, 250, 150, 16)
+	GUICtrlSetColor($label, $THEME_TEXT_MUTED)
+	$label = GUICtrlCreateLabel('Step index', 168, 250, 150, 16)
+	GUICtrlSetColor($label, $THEME_TEXT_MUTED)
+	$gui_combo_recorder_faction = ThemedCombo('', 12, 266, 150, 22, $CBS_DROPDOWNLIST)
+	ThemedTip($gui_combo_recorder_faction, 'Faction the step is for (Kurzick or Luxon side in Factions). None: every faction.')
+	GUICtrlSetOnEvent($gui_combo_recorder_faction, 'GuiActionRecordingHandler')
+	$gui_input_recorder_index = ThemedInput('', 168, 266, 150, 22, BitOR($ES_NUMBER, $ES_AUTOHSCROLL))
+	ThemedTip($gui_input_recorder_index, 'Position of the step in the campaign: steps are played in index order.' & @CRLF _
+		& 'A generic step and class steps can share an index: each character plays the one for its class, else the generic one.')
+	Local $campaigns = '|' & $GUI_CAMPAIGN_NONE
+	For $campaign In $CAMPAIGN_NAMES
+		$campaigns &= '|' & $campaign
+	Next
+	GUICtrlSetData($gui_combo_recorder_campaign, $campaigns, $GUI_CAMPAIGN_NONE)
+	Local $classes = '|' & $GUI_CAMPAIGN_EVERY_CLASS
+	For $id = 1 To UBound($CAMPAIGN_PROFESSIONS) - 1
+		$classes &= '|' & $CAMPAIGN_PROFESSIONS[$id]
+	Next
+	GUICtrlSetData($gui_combo_recorder_class, $classes, $GUI_CAMPAIGN_EVERY_CLASS)
+	Local $factions = '|' & $GUI_CAMPAIGN_NONE
+	For $faction In $CAMPAIGN_FACTIONS
+		$factions &= '|' & $faction
+	Next
+	GUICtrlSetData($gui_combo_recorder_faction, $factions, $GUI_CAMPAIGN_NONE)
+
+	$label = GUICtrlCreateLabel('Recording name', 12, 294, 300, 16)
+	GUICtrlSetColor($label, $THEME_TEXT_MUTED)
+	$gui_input_recorder_name = ThemedInput('', 12, 310, 306, 22)
 	_GUICtrlEdit_SetCueBanner(GUICtrlGetHandle($gui_input_recorder_name), 'recording', True)
-	ThemedTip($gui_input_recorder_name, 'File name of the recording, the date is added to it')
-	$label = GUICtrlCreateLabel('Press Start, then play by hand. Pause the bot to end the recording.' & @CRLF & @CRLF _
-		& 'Map changes, position, health and energy are always recorded, and whether the map is vanquished at the end.' & @CRLF & @CRLF _
-		& 'NPC talks, dialogs, pickups and travel need packet capture, which is installed when the recording starts.', 12, 262, 306, 118)
-	GUICtrlSetColor($label, $THEME_TEXT_MUTED)
+	ThemedTip($gui_input_recorder_name, 'Name of the recording. Without a campaign, the date is added to it.')
+	$gui_label_recorder_file = GUICtrlCreateLabel('', 12, 338, 306, 46)
+	GUICtrlSetColor($gui_label_recorder_file, $THEME_TEXT_MUTED)
 	$gui_button_recorder_folder = FlatButton('Open recordings folder', 12, 388, 306, 24)
 	GUICtrlSetOnEvent($gui_button_recorder_folder, 'GuiActionRecordingHandler')
 	$gui_dummy_recordername = GUICtrlCreateDummy()
@@ -540,6 +588,48 @@ Func CreateActionRecordingPanels()
 	GUICtrlSetOnEvent($gui_button_playback_refresh, 'GuiActionRecordingHandler')
 	GUICtrlSetOnEvent($gui_button_playback_folder, 'GuiActionRecordingHandler')
 
+	; === Campaign ===
+	$gui_panel_campaign = ThemedPanel(300, 10, 330, 427, $THEME_BG, $mainPage)
+	ThemedGroup('Campaign', 0, 0, 330, 427)
+	$label = GUICtrlCreateLabel('Class', 12, 26, 150, 16)
+	GUICtrlSetColor($label, $THEME_TEXT_MUTED)
+	$label = GUICtrlCreateLabel('Faction', 168, 26, 150, 16)
+	GUICtrlSetColor($label, $THEME_TEXT_MUTED)
+	$gui_combo_campaign_class = ThemedCombo('', 12, 44, 150, 22, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
+	ThemedTip($gui_combo_campaign_class, 'Class steps played: the ones of this class, the generic ones otherwise.' & @CRLF _
+		& 'Character''s class: the primary profession of the character, read when the campaign starts.')
+	$classes = '|' & $GUI_CAMPAIGN_CHARACTER_CLASS
+	For $id = 1 To UBound($CAMPAIGN_PROFESSIONS) - 1
+		$classes &= '|' & $CAMPAIGN_PROFESSIONS[$id]
+	Next
+	GUICtrlSetData($gui_combo_campaign_class, $classes, $GUI_CAMPAIGN_CHARACTER_CLASS)
+	$gui_combo_campaign_faction = ThemedCombo('', 168, 44, 150, 22, $CBS_DROPDOWNLIST)
+	ThemedTip($gui_combo_campaign_faction, 'Faction steps played (Kurzick or Luxon side in Factions). None: faction steps are skipped.')
+	GUICtrlSetData($gui_combo_campaign_faction, $factions, $GUI_CAMPAIGN_NONE)
+	$label = GUICtrlCreateLabel('Resume from step', 12, 76, 300, 16)
+	GUICtrlSetColor($label, $THEME_TEXT_MUTED)
+	$gui_combo_campaign_start = ThemedCombo('', 12, 94, 306, 22, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
+	ThemedTip($gui_combo_campaign_start, 'First step played. It moves on after each step played: a stopped campaign goes on where it stopped,' & @CRLF _
+		& 'and goes back to the first step once the campaign is complete.')
+	$label = GUICtrlCreateLabel('Stop after step', 12, 124, 300, 16)
+	GUICtrlSetColor($label, $THEME_TEXT_MUTED)
+	$gui_combo_campaign_stop = ThemedCombo('', 12, 142, 306, 22, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
+	ThemedTip($gui_combo_campaign_stop, 'Last step played before the bot pauses')
+	$label = GUICtrlCreateLabel('Steps (> : played by the chosen class and faction)', 12, 174, 306, 16)
+	GUICtrlSetColor($label, $THEME_TEXT_MUTED)
+	$gui_edit_campaign_steps = ThemedEdit('', 12, 192, 306, 150, BitOR($ES_MULTILINE, $ES_READONLY, $WS_VSCROLL))
+	$gui_label_campaign_details = GUICtrlCreateLabel('', 12, 348, 306, 34)
+	GUICtrlSetColor($gui_label_campaign_details, $THEME_TEXT_MUTED)
+	$gui_button_campaign_refresh = FlatButton('Reload steps', 12, 388, 150, 24)
+	ThemedTip($gui_button_campaign_refresh, 'Read the recordings of the src folders again, after moving files there')
+	$gui_button_campaign_folder = FlatButton('Open campaign folder', 168, 388, 150, 24)
+	GUICtrlSetOnEvent($gui_combo_campaign_class, 'GuiCampaignHandler')
+	GUICtrlSetOnEvent($gui_combo_campaign_faction, 'GuiCampaignHandler')
+	GUICtrlSetOnEvent($gui_combo_campaign_start, 'GuiCampaignHandler')
+	GUICtrlSetOnEvent($gui_combo_campaign_stop, 'GuiCampaignHandler')
+	GUICtrlSetOnEvent($gui_button_campaign_refresh, 'GuiCampaignHandler')
+	GUICtrlSetOnEvent($gui_button_campaign_folder, 'GuiCampaignHandler')
+
 	GUISwitch($mainPage)
 EndFunc
 
@@ -560,20 +650,32 @@ EndFunc
 Func UpdateActionRecordingPanels()
 	Local $recorder = $farm_name == $GUI_FARM_ACTION_RECORDER
 	Local $playback = $farm_name == $GUI_FARM_ACTION_PLAYBACK
+	Local $campaign = MapExists($campaign_farms, $farm_name)
 	If $recorder Then
 		SetActionCategoryCheckboxes($gui_checkboxes_recorder, ActionRecordingCategories('recorder'))
 		GUICtrlSetState($gui_checkbox_recorder_killfoes, ActionRecordingSetting('recorder', 'kill_foes', '0') == '1' ? $GUI_CHECKED : $GUI_UNCHECKED)
+		; The index first: changing the name saves both inputs
+		GUICtrlSetData($gui_input_recorder_index, ActionRecordingSetting('recorder', 'index', '1'))
 		GUICtrlSetData($gui_input_recorder_name, ActionRecordingSetting('recorder', 'name', ''))
+		Local $recorderCampaign = ActionRecordingSetting('recorder', 'campaign', '')
+		GUICtrlSetData($gui_combo_recorder_campaign, $recorderCampaign == '' ? $GUI_CAMPAIGN_NONE : $recorderCampaign)
+		Local $recorderProfession = ActionRecordingProfessionID(ActionRecordingSetting('recorder', 'class', ''))
+		GUICtrlSetData($gui_combo_recorder_class, $recorderProfession > 0 ? ActionRecordingProfessionName($recorderProfession) : $GUI_CAMPAIGN_EVERY_CLASS)
+		Local $recorderFaction = ActionRecordingFactionName(ActionRecordingSetting('recorder', 'faction', ''))
+		GUICtrlSetData($gui_combo_recorder_faction, $recorderFaction == '' ? $GUI_CAMPAIGN_NONE : $recorderFaction)
+		UpdateRecorderFileLabel()
 	EndIf
+	If $campaign Then RefreshCampaignPanel()
 	If $playback Then
 		GUICtrlSetData($gui_combo_playback_completion, ActionRecordingCompletionLabel(ActionRecordingCompletion()))
 		; Fills the ticks too, from the settings and the chosen recording
 		RefreshPlaybackFiles()
 	EndIf
 	; The statistics labels would paint through the panel when they refresh: hide them instead of covering them
-	SetStatisticsVisible(Not ($recorder Or $playback))
+	SetStatisticsVisible(Not ($recorder Or $playback Or $campaign))
 	GUISetState($recorder ? @SW_SHOW : @SW_HIDE, $gui_panel_recorder)
 	GUISetState($playback ? @SW_SHOW : @SW_HIDE, $gui_panel_playback)
+	GUISetState($campaign ? @SW_SHOW : @SW_HIDE, $gui_panel_campaign)
 	; GUISetState makes the panel the current window: the main window must stay current
 	GUISwitch($gui_botshub)
 EndFunc
@@ -649,10 +751,12 @@ EndFunc
 Func UpdatePlaybackDetails()
 	Local $header = ReadPlaybackHeader(GUICtrlRead($gui_combo_playback_file))
 	ShowPlaybackSettings($header)
-	If Not IsMap($header) Then
-		GUICtrlSetData($gui_label_playback_details, $header)
-		Return
-	EndIf
+	GUICtrlSetData($gui_label_playback_details, IsMap($header) ? RecordingDetails($header) : $header)
+EndFunc
+
+
+;~ Summary of a recording, from its header
+Func RecordingDetails($header)
 	Local $start = ActionValue($header, 'start', Null)
 	Local $party = ActionValue($header, 'party', Null)
 	Local $heroes = ActionValue($party, 'heroes', Null)
@@ -663,21 +767,14 @@ Func UpdatePlaybackDetails()
 		& 'Packet capture: ' & (ActionValue($header, 'packet_capture', False) ? 'yes' : 'no - no dialogs, NPC talks, pickups or travel')
 	If ActionValue($header, 'vanquished', False) Then $details &= @CRLF & 'Ends with the map vanquished'
 	If ActionRecordingKillFoes($header) Then $details &= @CRLF & 'Recorded to kill foes on the way'
-	GUICtrlSetData($gui_label_playback_details, $details)
+	Return $details
 EndFunc
 
 
-;~ Header of a recording (first line of the file), or the text to show when there is none
+;~ Header of a recording of the recordings folder, or the text to show when there is none
 Func ReadPlaybackHeader($fileName)
 	If $fileName == '' Then Return 'No recording yet: record one with Action Recorder.'
-	Local $file = FileOpen($ACTION_RECORDING_FOLDER & $fileName, $FO_READ + $FO_UTF8)
-	Local $line = $file == -1 ? '' : FileReadLine($file)
-	If $file <> -1 Then FileClose($file)
-	If StringLeft($line, 14) <> '{"recording": ' Then Return 'Not an action recording.'
-	If StringRight($line, 1) == ',' Then $line = StringTrimRight($line, 1)
-	Local $header = _JSON_Parse(StringTrimLeft($line, 14))
-	If Not IsMap($header) Then Return 'Not an action recording.'
-	Return $header
+	Return ActionRecordingReadHeader($ACTION_RECORDING_FOLDER & $fileName)
 EndFunc
 
 
@@ -696,6 +793,20 @@ Func GuiActionRecordingHandler()
 	Switch @GUI_CtrlId
 		Case $gui_dummy_recordername
 			ActionRecordingSetSetting('recorder', 'name', StringStripWS(GUICtrlRead($gui_input_recorder_name), 3))
+			ActionRecordingSetSetting('recorder', 'index', Int(GUICtrlRead($gui_input_recorder_index)))
+			UpdateRecorderFileLabel()
+		Case $gui_combo_recorder_campaign
+			Local $campaign = GUICtrlRead($gui_combo_recorder_campaign)
+			ActionRecordingSetSetting('recorder', 'campaign', $campaign == $GUI_CAMPAIGN_NONE ? '' : $campaign)
+			UpdateRecorderFileLabel()
+		Case $gui_combo_recorder_class
+			Local $class = GUICtrlRead($gui_combo_recorder_class)
+			ActionRecordingSetSetting('recorder', 'class', $class == $GUI_CAMPAIGN_EVERY_CLASS ? '' : $class)
+			UpdateRecorderFileLabel()
+		Case $gui_combo_recorder_faction
+			Local $faction = GUICtrlRead($gui_combo_recorder_faction)
+			ActionRecordingSetSetting('recorder', 'faction', $faction == $GUI_CAMPAIGN_NONE ? '' : $faction)
+			UpdateRecorderFileLabel()
 		Case $gui_combo_playback_file
 			Local $fileName = GUICtrlRead($gui_combo_playback_file)
 			If $fileName <> ActionRecordingSetting('playback', 'file', '') Then
@@ -718,6 +829,133 @@ Func GuiActionRecordingHandler()
 			DirCreate($ACTION_RECORDING_FOLDER)
 			ShellExecute($ACTION_RECORDING_FOLDER)
 	EndSwitch
+EndFunc
+
+
+;~ Name of the next recording, and the campaign settings usable only when recording a campaign step
+Func UpdateRecorderFileLabel()
+	Local $campaign = ActionRecordingSetting('recorder', 'campaign', '') <> ''
+	ThemeSetEnabled($gui_combo_recorder_class, $campaign)
+	ThemeSetEnabled($gui_combo_recorder_faction, $campaign)
+	ThemeSetEnabled($gui_input_recorder_index, $campaign)
+	GUICtrlSetData($gui_label_recorder_file, 'File: ' & ActionRecorderFileBaseName() & ($campaign ? '.json' : '_<date>.json') & @CRLF _
+		& ($campaign ? 'Move it to src/campaign when it is done.' : 'Move it to a src folder (farms, runs...) to make it a bot.') & @CRLF _
+		& 'Press Start and play. Pause the bot to end the recording.')
+EndFunc
+
+
+;~ Campaign of the selected bot, '' when it is not a campaign bot
+Func SelectedCampaign()
+	If Not MapExists($campaign_farms, $farm_name) Then Return ''
+	Return $campaign_farms[$farm_name]
+EndFunc
+
+
+;~ Settings and steps of the selected campaign
+Func RefreshCampaignPanel()
+	Local $campaign = SelectedCampaign()
+	If $campaign == '' Then Return
+	Local $class = CampaignSetting($campaign, 'class', $CAMPAIGN_CLASS_AUTO)
+	Local $profession = $class == $CAMPAIGN_CLASS_AUTO ? 0 : ActionRecordingProfessionID($class)
+	GUICtrlSetData($gui_combo_campaign_class, $profession > 0 ? ActionRecordingProfessionName($profession) : $GUI_CAMPAIGN_CHARACTER_CLASS)
+	Local $faction = ActionRecordingFactionName(CampaignSetting($campaign, 'faction', ''))
+	GUICtrlSetData($gui_combo_campaign_faction, $faction == '' ? $GUI_CAMPAIGN_NONE : $faction)
+
+	Local $campaigns = CampaignReadSteps()
+	Local $skipped = @extended
+	Local $steps[0][5]
+	If MapExists($campaigns, $campaign) Then $steps = $campaigns[$campaign]
+	Local $start = Number(CampaignSetting($campaign, 'start', '0'))
+	Local $stop = Number(CampaignSetting($campaign, 'stop', '0'))
+	Local $startList = '', $startLabel = ''
+	Local $stopList = '|' & $GUI_CAMPAIGN_LAST_STEP, $stopLabel = $GUI_CAMPAIGN_LAST_STEP
+	Local $lines = '', $stepCount = 0, $playedCount = 0
+	Local $row = 0
+	While $row < UBound($steps)
+		Local $lastRow = CampaignStepLastRow($steps, $row)
+		Local $label = CampaignStepLabel($steps, $row)
+		$stepCount += 1
+		$startList &= '|' & $label
+		$stopList &= '|' & $label
+		If $startLabel == '' And $steps[$row][0] >= $start Then $startLabel = $label
+		If $steps[$row][0] == $stop Then $stopLabel = $label
+		; The character's class is only known when the campaign starts
+		Local $chosen = $profession > 0 ? CampaignStepRecording($steps, $row, $lastRow, $profession, $faction) : -1
+		If $chosen <> -1 Then $playedCount += 1
+		For $stepRow = $row To $lastRow
+			$lines &= ($stepRow == $chosen ? '> ' : '   ') & StringFormat('%04d', $steps[$stepRow][0]) & '  ' _
+				& ActionRecordingCampaignSlot($steps[$stepRow][1], $steps[$stepRow][2]) & '  ' & $steps[$stepRow][3] & @CRLF
+		Next
+		$row = $lastRow + 1
+	WEnd
+	If $startLabel == '' And $stepCount > 0 Then $startLabel = CampaignStepLabel($steps, 0)
+	GUICtrlSetData($gui_combo_campaign_start, $startList == '' ? '|' : $startList, $startLabel)
+	GUICtrlSetData($gui_combo_campaign_stop, $stopList, $stopLabel)
+	GUICtrlSetData($gui_edit_campaign_steps, $lines)
+
+	Local $details = $stepCount & ' step(s), ' & UBound($steps) & ' recording(s)'
+	If $profession > 0 Then $details &= ', ' & $playedCount & ' step(s) for this class'
+	If $skipped > 0 Then $details &= @CRLF & $skipped & ' file(s) of src/campaign left out: their name does not start with <index>_<campaign>_'
+	GUICtrlSetData($gui_label_campaign_details, $details)
+EndFunc
+
+
+;~ Index at the start of a step label, 0 for any other text
+Func CampaignLabelIndex($label)
+	If Not StringRegExp($label, '^\d+') Then Return 0
+	Return Number(StringRegExpReplace($label, '^(\d+).*$', '$1'))
+EndFunc
+
+
+;~ Campaign bot settings
+Func GuiCampaignHandler()
+	Local $campaign = SelectedCampaign()
+	Switch @GUI_CtrlId
+		Case $gui_combo_campaign_class
+			If $campaign == '' Then Return
+			Local $class = GUICtrlRead($gui_combo_campaign_class)
+			CampaignSetSetting($campaign, 'class', $class == $GUI_CAMPAIGN_CHARACTER_CLASS ? $CAMPAIGN_CLASS_AUTO : $class)
+			RefreshCampaignPanel()
+		Case $gui_combo_campaign_faction
+			If $campaign == '' Then Return
+			Local $faction = GUICtrlRead($gui_combo_campaign_faction)
+			CampaignSetSetting($campaign, 'faction', $faction == $GUI_CAMPAIGN_NONE ? '' : $faction)
+			RefreshCampaignPanel()
+		Case $gui_combo_campaign_start
+			If $campaign == '' Then Return
+			CampaignSetSetting($campaign, 'start', CampaignLabelIndex(GUICtrlRead($gui_combo_campaign_start)))
+		Case $gui_combo_campaign_stop
+			If $campaign == '' Then Return
+			CampaignSetSetting($campaign, 'stop', CampaignLabelIndex(GUICtrlRead($gui_combo_campaign_stop)))
+		Case $gui_button_campaign_refresh
+			ReloadRecordedBots()
+		Case $gui_button_campaign_folder
+			DirCreate($CAMPAIGN_FOLDER)
+			ShellExecute($CAMPAIGN_FOLDER)
+	EndSwitch
+EndFunc
+
+
+;~ Read the recordings of the src folders again: new recorded bots and campaigns show up, removed ones go away
+Func ReloadRecordedBots()
+	If $runtime_status == 'RUNNING' Then
+		Warn('Pause the bot before reloading the recordings')
+		Return
+	EndIf
+	RegisterRecordedBots()
+	CatalogInit($farm_map, $recorded_bot_rows)
+	; Bot indexes changed with the catalog
+	Local $noVariants[]
+	$nav_last_variant = $noVariants
+	If MapExists($farm_map, $farm_name) Then
+		$gui_selected_bot = CatalogBotIndexOfFarm($farm_name)
+	Else
+		$farm_name = ''
+		$gui_selected_bot = -1
+	EndIf
+	BuildNavigationTree()
+	ApplyConfigToGUI()
+	Info('Recordings reloaded: ' & UBound($recorded_bot_files) & ' recorded bot(s), ' & UBound($campaign_farms) & ' campaign(s)')
 EndFunc
 
 
@@ -977,7 +1215,7 @@ Func WM_COMMAND_Handler($windowHandle, $messageCode, $packedParameters, $control
 			EndIf
 		Case $gui_input_search
 			If $notificationCode = $EN_CHANGE Then GUICtrlSendToDummy($gui_dummy_search)
-		Case $gui_input_recorder_name
+		Case $gui_input_recorder_name, $gui_input_recorder_index
 			; Saved on every change: the Start button is a label and never takes the focus away from the input
 			If $notificationCode = $EN_CHANGE Then GUICtrlSendToDummy($gui_dummy_recordername)
 	EndSwitch
@@ -1365,6 +1603,12 @@ Func UpdateFarmDescription($farm)
 	GUICtrlSetData($gui_edit_heroesbuilds, '')
 	GUICtrlSetData($gui_label_farminformations, '')
 
+	If MapExists($recorded_bot_files, $farm) Then Return UpdateRecordedBotDescription($recorded_bot_files[$farm])
+	If MapExists($campaign_farms, $farm) Then
+		GUICtrlSetData($gui_label_farminformations, $CAMPAIGN_INFORMATIONS)
+		Return
+	EndIf
+
 	Local $generalCharacterSetup = 'Simple build to play from skill 1 to skill 8, such as:' & @CRLF & _
 		'https://gwpvx.fandom.com/wiki/Build:N/A_Assassin%27s_Promise_Death_Magic' & @CRLF & _
 		'https://gwpvx.fandom.com/wiki/Build:E/A_Assassin%27s_Promise' & @CRLF & _
@@ -1696,6 +1940,28 @@ Func UpdateFarmDescription($farm)
 		Case Else
 			Return
 	EndSwitch
+EndFunc
+
+
+;~ Bot info of a recorded bot: what the recording does, and the builds it was recorded with
+Func UpdateRecordedBotDescription($filePath)
+	Local $header = ActionRecordingReadHeader($filePath)
+	If Not IsMap($header) Then
+		GUICtrlSetData($gui_label_farminformations, $RECORDED_BOT_INFORMATIONS & @CRLF & @CRLF & $filePath & ': ' & $header)
+		Return
+	EndIf
+	Local $party = ActionValue($header, 'party', Null)
+	GUICtrlSetData($gui_edit_characterbuilds, ActionValue($party, 'player_build', ''))
+	Local $heroes = ActionValue($party, 'heroes', Null)
+	Local $heroBuilds = ''
+	If IsArray($heroes) Then
+		For $i = 0 To UBound($heroes) - 1
+			Local $hero = $heroes[$i]
+			$heroBuilds &= ActionValue($hero, 'name', '?') & ':' & @TAB & ActionValue($hero, 'build', '') & @CRLF
+		Next
+	EndIf
+	GUICtrlSetData($gui_edit_heroesbuilds, $heroBuilds)
+	GUICtrlSetData($gui_label_farminformations, $RECORDED_BOT_INFORMATIONS & @CRLF & @CRLF & RecordingDetails($header))
 EndFunc
 
 
@@ -2609,6 +2875,8 @@ EndFunc
 ;~ Bot list events, received through dummy controls
 Func GuiNavigationHandler()
 	Switch @GUI_CtrlId
+		Case $gui_button_reload_recordings
+			ReloadRecordedBots()
 		Case $gui_dummy_search
 			BuildNavigationTree()
 		Case $gui_dummy_navselect

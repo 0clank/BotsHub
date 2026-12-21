@@ -14,6 +14,7 @@
 ; A bot can have several variants (for example SoO and SoO Celerity), each variant is one farm.
 ; Rows of the same bot must stay next to each other.
 ; Farms missing from this table still show up, under 'Other'.
+; Recorded bots and campaigns (src/utilities/RecordedBots.au3) are not in the table: their rows are given to CatalogInit().
 #CE ===========================================================================
 
 #include-once
@@ -148,6 +149,7 @@ Global Const $BOT_CATEGORIES[][2] = [ _
 	['Runs', 0xF0B27A], _
 	['Vanquishes', 0xF09AA3], _
 	['Titles', 0xE8D27A], _
+	['Campaign', 0x8EC5F0], _
 	['Utilities', 0x8FD4A6], _
 	['Dev tools', 0xA6ACB6], _
 	['Other', 0xA6ACB6] _
@@ -162,8 +164,9 @@ Global $catalog_bot_category[0], $catalog_bot_name[0], $catalog_bot_first[0], $c
 Global $catalog_farm_row[]
 
 
-;~ Build the catalog from the table, keeping only farms that exist in the farm map and adding unlisted farms under 'Other'
-Func CatalogInit($farmMap)
+;~ Build the catalog from the table and the extra rows [category, bot, variant, farm] (recorded bots),
+;~ keeping only farms that exist in the farm map and adding unlisted farms under 'Other'
+Func CatalogInit($farmMap, $extraRows)
 	Local $rows[0][4]
 	Local $emptyMap[]
 	$catalog_farm_row = $emptyMap
@@ -173,6 +176,12 @@ Func CatalogInit($farmMap)
 		If Not MapExists($farmMap, $farm) Then ContinueLoop
 		If MapExists($catalog_farm_row, $farm) Then ContinueLoop
 		CatalogAddRow($rows, $BOT_CATALOG_TABLE[$i][0], $BOT_CATALOG_TABLE[$i][1], $BOT_CATALOG_TABLE[$i][2], $farm)
+	Next
+	For $i = 0 To UBound($extraRows) - 1
+		Local $extraFarm = $extraRows[$i][3]
+		If Not MapExists($farmMap, $extraFarm) Then ContinueLoop
+		If MapExists($catalog_farm_row, $extraFarm) Then ContinueLoop
+		CatalogAddRow($rows, $extraRows[$i][0], $extraRows[$i][1], $extraRows[$i][2], $extraFarm)
 	Next
 
 	; Farms registered in FillFarmMap() but not listed in the table
