@@ -133,6 +133,7 @@ Opt('MustDeclareVars', True)
 #include 'src/utilities/IronBuyer.au3'
 #include 'src/utilities/OmniFarmer.au3'
 #include 'src/utilities/PathActionRecorder.au3'
+#include 'src/utilities/RecordedBots.au3'
 #include 'src/utilities/TestSuite.au3'
 #include 'src/vanquishes/Asuran.au3'
 #include 'src/vanquishes/KurzickFerndale.au3'
@@ -722,6 +723,29 @@ Func FillFarmMap()
 	AddFarmToFarmMap(	'Tests',						RunTests,						0,					2 * 60 * 1000)
 	AddFarmToFarmMap(	'Test Suite',					RunTestSuite,					0,					5 * 60 * 1000)
 	AddFarmToFarmMap(	'Dump Party Builds',			DumpPartyBuilds,				0,					2 * 60 * 1000)
+	RegisterRecordedBots()
+EndFunc
+
+
+;~ Add the recordings of the src folders to the map of farms: recorded bots and campaigns. Called again to reload them.
+Func RegisterRecordedBots()
+	Local $farms = MapKeys($recorded_bot_files)
+	For $i = 0 To UBound($farms) - 1
+		MapRemove($farm_map, $farms[$i])
+	Next
+	$farms = MapKeys($campaign_farms)
+	For $i = 0 To UBound($farms) - 1
+		MapRemove($farm_map, $farms[$i])
+	Next
+	RecordedBotsScan()
+	$farms = MapKeys($recorded_bot_files)
+	For $i = 0 To UBound($farms) - 1
+		AddFarmToFarmMap($farms[$i], RecordedBotFarm, 5, $RECORDED_BOT_DURATION)
+	Next
+	$farms = MapKeys($campaign_farms)
+	For $i = 0 To UBound($farms) - 1
+		AddFarmToFarmMap($farms[$i], CampaignFarm, 5, $CAMPAIGN_FARM_DURATION)
+	Next
 EndFunc
 
 

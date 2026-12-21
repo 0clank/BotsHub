@@ -82,9 +82,20 @@ Func ActionPlaybackFarm()
 		Error('No recording chosen: pick one on the Main tab')
 		Return $PAUSE
 	EndIf
-	If Not ActionPlaybackLoad($ACTION_RECORDING_FOLDER & $fileName) Then Return $PAUSE
+	Return ActionPlaybackPlayFile($ACTION_RECORDING_FOLDER & $fileName, True)
+EndFunc
 
-	ActionPlaybackReadSettings()
+
+;~ Replay a recording file, with the Playback settings of the Main tab (Action Playback, for debugging),
+;~ or exactly as it was recorded (recorded bots and campaign steps): everything it contains, kill foes as recorded
+Func ActionPlaybackPlayFile($filePath, $useSettings)
+	If Not ActionPlaybackLoad($filePath) Then Return $PAUSE
+	If $useSettings Then
+		ActionPlaybackReadSettings()
+	Else
+		ActionPlaybackRecordedSettings()
+	EndIf
+	Local $fileName = StringRegExpReplace($filePath, '^.*[\\/]', '')
 	Notice('Playing ' & ActionValue($action_playback_header, 'name', $fileName) & ' (' & UBound($action_playback_events) & ' events, ' _
 		& ConvertTimeToMinutesString(ActionValue($action_playback_header, 'duration_ms', 0)) & ')')
 	Info('Replaying: ' & ActionRecordingCategoryLabels($action_playback_replay))
@@ -96,6 +107,15 @@ Func ActionPlaybackFarm()
 
 	If ActionPlaybackSetup() == $FAIL Then Return $FAIL
 	Return ActionPlaybackRun()
+EndFunc
+
+
+;~ Settings of a recording played as it was recorded: what it contains, kill foes as recorded, and a recording
+;~ that ended with the map vanquished must vanquish it again
+Func ActionPlaybackRecordedSettings()
+	$action_playback_replay = ActionRecordingRecordedCategories($action_playback_header)
+	$action_playback_kill_foes = ActionRecordingKillFoes($action_playback_header)
+	$action_playback_completion = ActionValue($action_playback_header, 'vanquished', False) == True ? $ACTION_COMPLETION_VANQUISH : $ACTION_COMPLETION_END
 EndFunc
 
 

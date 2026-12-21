@@ -73,6 +73,14 @@ Global Const $ACTION_COMPLETIONS[][] = [ _
 	[$ACTION_COMPLETION_VANQUISH,	'Map vanquished'] _
 ]
 
+; Campaign steps: recordings named <index>_<campaign>_<class or faction>_<name>.json, read from src/campaign by the Campaign bots
+; Steps every character plays have 'All' as class (or no class part at all), steps of one faction its name
+Global Const $CAMPAIGN_NAMES[] = ['Prophecies', 'Factions', 'Nightfall', 'EotN']
+Global Const $CAMPAIGN_GENERIC = 'All'
+Global Const $CAMPAIGN_FACTIONS[] = ['Kurzick', 'Luxon']
+; Profession names, by profession ID
+Global Const $CAMPAIGN_PROFESSIONS[] = ['', 'Warrior', 'Ranger', 'Monk', 'Necromancer', 'Mesmer', 'Elementalist', 'Assassin', 'Ritualist', 'Paragon', 'Dervish']
+
 
 ;~ Setting of the recorder or of the playback, stored next to the recordings
 Func ActionRecordingSetting($section, $key, $default = '')
@@ -274,6 +282,122 @@ Func ActionValue(ByRef $map, $key, $default = 0)
 	If Not IsMap($map) Or Not MapExists($map, $key) Then Return $default
 	Return $map[$key]
 EndFunc
+
+
+;~ Header of a recording file (its first line), or the text to show when it has none
+Func ActionRecordingReadHeader($filePath)
+	Local $file = FileOpen($filePath, $FO_READ + $FO_UTF8)
+	If $file == -1 Then Return 'Cannot open the recording.'
+	Local $line = FileReadLine($file)
+	FileClose($file)
+	If StringLeft($line, 14) <> '{"recording": ' Then Return 'Not an action recording.'
+	If StringRight($line, 1) == ',' Then $line = StringTrimRight($line, 1)
+	Local $header = _JSON_Parse(StringTrimLeft($line, 14))
+	If Not IsMap($header) Then Return 'Not an action recording.'
+	Return $header
+EndFunc
+
+
+;~ Campaign name of a file name part: the known campaigns and their usual short names, anything else as it is
+Func ActionRecordingCampaignName($text)
+	For $campaign In $CAMPAIGN_NAMES
+		If $text = $campaign Then Return $campaign
+	Next
+	Switch $text
+		Case 'Proph', 'Prophecy'
+			Return 'Prophecies'
+		Case 'Fact', 'Faction'
+			Return 'Factions'
+		Case 'NF'
+			Return 'Nightfall'
+		Case 'Eye', 'GWEN'
+			Return 'EotN'
+	EndSwitch
+	Return $text
+EndFunc
+
+
+;~ Profession ID of a file name part, 0 when it is not a profession name
+;~ Only full names: short names such as War or Sin are also the first word of quest names
+Func ActionRecordingProfessionID($text)
+	For $id = 1 To UBound($CAMPAIGN_PROFESSIONS) - 1
+		If $text = $CAMPAIGN_PROFESSIONS[$id] Then Return $id
+	Next
+	Return 0
+EndFunc
+
+
+;~ Name of a profession ID, $CAMPAIGN_GENERIC for 0 (every class)
+Func ActionRecordingProfessionName($id)
+	If $id < 1 Or $id >= UBound($CAMPAIGN_PROFESSIONS) Then Return $CAMPAIGN_GENERIC
+	Return $CAMPAIGN_PROFESSIONS[$id]
+EndFunc
+
+
+;~ Faction of a file name part, '' when it is not a faction
+Func ActionRecordingFactionName($text)
+	For $faction In $CAMPAIGN_FACTIONS
+		If $text = $faction Then Return $faction
+	Next
+	Return ''
+EndFunc
+
+
+;~ Class and faction part of a file name: 'All', a class, a faction, or a class and a faction joined by '-' (Warrior-Kurzick)
+;~ False when the part is something else, such as the first word of the name
+Func ActionRecordingParseCampaignSlot($slot, ByRef $profession, ByRef $faction)
+	Local $foundProfession = 0, $foundFaction = ''
+	Local $parts = StringSplit($slot, '-', $STR_NOCOUNT)
+	For $part In $parts
+		If $part = $CAMPAIGN_GENERIC Or $part = 'Any' Or $part = 'Generic' Then ContinueLoop
+		Local $id = ActionRecordingProfessionID($part)
+		If $id > 0 Then
+			$foundProfession = $id
+			ContinueLoop
+		EndIf
+		Local $factionName = ActionRecordingFactionName($part)
+		If $factionName == '' Then Return False
+		$foundFaction = $factionName
+	Next
+	$profession = $foundProfession
+	$faction = $foundFaction
+	Return True
+EndFunc
+
+
+;~ Class and faction part of a file name, $CAMPAIGN_GENERIC when the step is played by every character
+Func ActionRecordingCampaignSlot($profession, $faction)
+	Local $slot = $profession > 0 ? ActionRecordingProfessionName($profession) : ''
+	If $faction <> '' Then $slot = $slot == '' ? $faction : $slot & '-' & $faction
+	Return $slot == '' ? $CAMPAIGN_GENERIC : $slot
+EndFunc
+
+
+;~ File name (without extension) of a campaign step: <index>_<campaign>_<class or faction>_<name>
+Func ActionRecordingCampaignFileName($index, $campaign, $profession, $faction, $name)
+	Return StringFormat('%04d', $index) & '_' & $campaign & '_' & ActionRecordingCampaignSlot($profession, $faction) & '_' & $name
+EndFunc
+
+
+;~ Parts of a campaign step file name: [index, campaign, profession ID (0: every class), faction ('': every faction), name]
+;~ Null when the file name does not start with an index and a campaign. The class or faction part can be left out.
+Func ActionRecordingParseCampaignFileName($fileName)
+	Local $baseName = StringRegExpReplace($fileName, '(?i)\.json$', '')
+	Local $parts = StringSplit($baseName, '_')
+	If $parts[0] < 2 Or Not StringRegExp($parts[1], '^\d+$') Or $parts[2] == '' Then Return Null
+	Local $profession = 0, $faction = ''
+	Local $nameStart = 3
+	If $parts[0] >= 3 And ActionRecordingParseCampaignSlot($parts[3], $profession, $faction) Then $nameStart = 4
+	Local $name = ''
+	For $i = $nameStart To $parts[0]
+		If $parts[$i] == '' Then ContinueLoop
+		$name &= ($name == '' ? '' : ' ') & $parts[$i]
+	Next
+	If $name == '' Then $name = 'Step ' & Number($parts[1])
+	Local $step[5] = [Number($parts[1]), ActionRecordingCampaignName($parts[2]), $profession, $faction, $name]
+	Return $step
+EndFunc
+
 #EndRegion Shared with Action Playback
 
 
@@ -287,7 +411,9 @@ Global Const $ACTION_RECORDER_INFORMATIONS = 'Records everything you do by hand,
 	& 'items, weapon sets, chat commands.' & @CRLF _
 	& 'Always recorded: map changes, position, health and energy, whether the map is vanquished at the end,' & @CRLF _
 	& 'and every other packet the client sends (kept raw for later analysis).' & @CRLF _
-	& 'Recordings are stored in conf/recordings.'
+	& 'Recordings are stored in conf/recordings. Moved to a src folder (farms, missions, runs...), a recording becomes a bot of that category.' & @CRLF _
+	& 'Campaign steps: choose a campaign, the class or faction the step is for (none: every class) and its index.' & @CRLF _
+	& 'The file is then named <index>_<campaign>_<class or faction>_<name>.json: move it to src/campaign for the Campaign bots.'
 Global Const $ACTION_RECORDER_DURATION = 30 * 60 * 1000
 Global Const $ACTION_RECORDER_TICK_MS = 40
 Global Const $ACTION_RECORDER_PATH_STEP = 150
@@ -339,9 +465,16 @@ EndFunc
 ;~ Open a new recording: start state, party and builds
 Func ActionRecorderStart()
 	$action_recorder_categories = ActionRecordingCategories('recorder')
-	Local $name = StringStripWS(ActionRecordingSetting('recorder', 'name', ''), 3)
-	If $name == '' Then $name = 'recording'
-	Local $fileName = StringRegExpReplace($name, '[\\/:*?"<>|]', '_') & '_' & @YEAR & @MON & @MDAY & '_' & @HOUR & @MIN & @SEC & '.json'
+	Local $name = ActionRecorderName()
+	Local $campaignStep = ActionRecorderCampaignStep()
+	Local $baseName = ActionRecorderFileBaseName()
+	; Campaign steps keep their exact name, which the Campaign bots read: a date is only added not to overwrite an older take
+	If Not IsArray($campaignStep) Then
+		$baseName &= '_' & @YEAR & @MON & @MDAY & '_' & @HOUR & @MIN & @SEC
+	ElseIf FileExists($ACTION_RECORDING_FOLDER & $baseName & '.json') Then
+		$baseName &= '-' & @YEAR & @MON & @MDAY & @HOUR & @MIN & @SEC
+	EndIf
+	Local $fileName = $baseName & '.json'
 	$action_recorder_file = $ACTION_RECORDING_FOLDER & $fileName
 	DirCreate($ACTION_RECORDING_FOLDER)
 
@@ -380,6 +513,14 @@ Func ActionRecorderStart()
 	$header['recorded'] = $action_recorder_categories
 	; Not used while recording: Playback picks it up with the recording
 	$header['kill_foes'] = ActionRecordingSetting('recorder', 'kill_foes', '0') == '1'
+	If IsArray($campaignStep) Then
+		Local $campaign[]
+		$campaign['index'] = $campaignStep[0]
+		$campaign['campaign'] = $campaignStep[1]
+		$campaign['class'] = $campaignStep[2] > 0 ? ActionRecordingProfessionName($campaignStep[2]) : ''
+		$campaign['faction'] = $campaignStep[3]
+		$header['campaign'] = $campaign
+	EndIf
 	$header['created'] = @YEAR & '-' & @MON & '-' & @MDAY & ' ' & @HOUR & ':' & @MIN & ':' & @SEC
 	$header['start'] = $start
 	$header['party'] = ActionRecordingPartySnapshot()
@@ -398,6 +539,9 @@ Func ActionRecorderStart()
 		Return False
 	EndIf
 	Notice('Recording to ' & $fileName)
+	If IsArray($campaignStep) Then Info('Campaign step ' & $campaignStep[0] & ' of ' & $campaignStep[1] & ', for ' _
+		& ($campaignStep[2] > 0 ? 'the ' & ActionRecordingProfessionName($campaignStep[2]) & 's' : 'every class') _
+		& ($campaignStep[3] == '' ? '' : ', ' & $campaignStep[3] & ' side') & ': move it to src/campaign when it is done')
 	Info('Recording: ' & ActionRecordingCategoryLabels($action_recorder_categories))
 	If ActionRecordingCategoryLabels($action_recorder_categories, False) <> 'none' Then _
 		Info('Not recording: ' & ActionRecordingCategoryLabels($action_recorder_categories, False))
@@ -406,6 +550,35 @@ Func ActionRecorderStart()
 		& ', ' & GetHeroCount() & ' hero(es)')
 	Info('Play now. Pause the bot to end the recording.')
 	Return True
+EndFunc
+
+
+;~ Name typed for the recording
+Func ActionRecorderName()
+	Local $name = StringStripWS(ActionRecordingSetting('recorder', 'name', ''), 3)
+	Return $name == '' ? 'recording' : $name
+EndFunc
+
+
+;~ Campaign step the recorder is set to record: [index, campaign, profession ID (0: every class), faction, name], Null when no campaign is chosen
+Func ActionRecorderCampaignStep()
+	Local $campaign = ActionRecordingSetting('recorder', 'campaign', '')
+	If $campaign == '' Then Return Null
+	Local $index = Int(ActionRecordingSetting('recorder', 'index', '1'))
+	If $index < 1 Then $index = 1
+	Local $profession = ActionRecordingProfessionID(ActionRecordingSetting('recorder', 'class', ''))
+	Local $faction = ActionRecordingFactionName(ActionRecordingSetting('recorder', 'faction', ''))
+	Local $step[5] = [$index, $campaign, $profession, $faction, ActionRecorderName()]
+	Return $step
+EndFunc
+
+
+;~ File name of the next recording, without extension and without the date added to ordinary recordings
+Func ActionRecorderFileBaseName()
+	Local $step = ActionRecorderCampaignStep()
+	Local $baseName = ActionRecorderName()
+	If IsArray($step) Then $baseName = ActionRecordingCampaignFileName($step[0], $step[1], $step[2], $step[3], $step[4])
+	Return StringRegExpReplace($baseName, '[\\/:*?"<>|]', '_')
 EndFunc
 
 

@@ -134,6 +134,25 @@ To use it:
 	```
 And that’s it! 🎉 No duplicated logic required.
 
+### Recorded bots
+A recording made with **Action Recorder** (saved in `conf/recordings`) becomes a bot once it is moved to
+`src/farms`, `src/missions`, `src/runs`, `src/vanquishes`, `src/titles` or `src/utilities`: it is listed in
+that category and plays exactly what was recorded (the Action Playback settings are only for testing).
+Press **Reload** next to the bot search box to pick up new files without restarting.
+
+### Campaign chains
+The **Campaign** category lists Prophecies, Factions, Nightfall and EotN (plus any other campaign found in the file names). Recordings in `src/campaign` (subfolders allowed) are chained into the bot of their campaign.
+Name the files `<index>_<campaign>_<class or faction>_<name>.json`, which Action Recorder does for you
+when a campaign is chosen on its Main tab:
+- `0001_Prophecies_All_Leaving Ascalon.json`: step 1, played by every class (`All`, or no class part at all)
+- `0002_Prophecies_Warrior_Warrior Test.json`: step 2, for warriors
+- `0040_Factions_Kurzick_Kurzick Side.json`, `0041_Factions_Warrior-Kurzick_Quest.json`: steps for one faction
+
+The steps are played in index order. At each index, the character plays the recording made for its class
+and faction, else the one for every class, and skips the step when there is none. The Main tab of a
+Campaign bot sets the class (the character's own by default), the faction, the step to resume from and
+the step to stop after.
+
 ---
 
 ## FAQ
