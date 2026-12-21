@@ -26,8 +26,9 @@
 ;
 ; The trapezoids are drawn on a grid of squares. A square gets one cell per plane covering its centre, so a
 ; square under a bridge has two cells. Cells are linked to the cells of the 4 squares around (and of their
-; own square) when the player can walk from one to the other: same plane and no wall between them, checked
-; along the trapezoids, or planes joined by a portal there. Paths are searched over the links (breadth-first)
+; own square) when the player can walk from one to the other: a chain of trapezoids (neighbours on a plane,
+; portals between planes) joins them in the area of the two squares. Paths are searched over the links, cells next to
+; walls costing more so paths keep to the middle of corridors,
 ; and straightened into a few waypoints, each with its plane; the game's own pathing handles the short legs.
 ; Cells can be blocked for a while (value 2 instead of 1), where the player got stuck: the searches then go
 ; around them, until PathingUnblockAll.
@@ -43,7 +44,7 @@
 #include 'Utils.au3'
 
 Global Const $PATHING_CELL_SIZE = 200
-; Grid size limit: a breadth-first search takes about 0.8 s when 70000 cells are walkable (maps are mostly walls)
+; Grid size limit: a search takes about 1 to 2 s when 70000 cells are walkable (maps are mostly walls)
 Global Const $PATHING_MAX_CELLS = 90000
 Global Const $PATHING_MAX_PLANES = 512
 Global Const $PATHING_MAX_TRAPEZOIDS = 200000
@@ -78,6 +79,15 @@ Global $pathing_cell_plane[1]
 Global $pathing_cell_next[1]
 Global $pathing_cell_trapezoid[1]
 Global $pathing_cell_exact[1]
+; Cost of walking through a cell (higher next to walls), cell next to a wall or an edge of its plane
+Global $pathing_cell_cost[1]
+Global $pathing_cell_edge[1]
+Global Const $PATHING_COST_EDGE = 4
+Global Const $PATHING_COST_NEAR_EDGE = 2
+Global Const $PATHING_BUCKETS = 5
+; Cells of the chain of the last PathingPathTo carry its stamp
+Global $pathing_chain_stamp[1]
+Global $pathing_chain_value = 0
 ; Linked cells of cell c: $pathing_links[c * $PATHING_LINK_SLOTS + k], k below $pathing_degree[c]
 Global $pathing_degree[1]
 Global $pathing_links[1]
@@ -91,9 +101,14 @@ Global $pathing_portal_count = 0
 ; of trapezoid t: $pathing_trapezoid_links[$pathing_trapezoid_first[t] to $pathing_trapezoid_first[t + 1] - 1]
 Global $pathing_trapezoid_lo_y[1], $pathing_trapezoid_lo_left[1], $pathing_trapezoid_lo_right[1]
 Global $pathing_trapezoid_hi_y[1], $pathing_trapezoid_hi_left[1], $pathing_trapezoid_hi_right[1]
-Global $pathing_trapezoid_plane[1], $pathing_trapezoid_valid[1]
+Global $pathing_trapezoid_plane[1], $pathing_trapezoid_valid[1], $pathing_trapezoid_min_x[1], $pathing_trapezoid_max_x[1]
+; Trapezoids met by the last PathingTrapezoidChain carry its stamp
+Global $pathing_trapezoid_stamp[1]
+Global $pathing_trapezoid_stamp_value = 0
+; Trapezoids looked at by one PathingTrapezoidChain at most
+Global Const $PATHING_CHAIN_LIMIT = 48
 Global $pathing_trapezoid_first[1], $pathing_trapezoid_links[1]
-; Last breadth-first search: distance in cells + 1 (empty or 0: not reached), previous cell, cells in search order
+; Last search: cost from the start + 1 (empty or 0: not reached), previous cell, cells in search order
 Global $pathing_distance[1]
 Global $pathing_parent[1]
 Global $pathing_order[1]
@@ -555,18 +570,59 @@ Func PathingBuildGrid(ByRef $trapezoids, $planes = Default, $links = Default)
 		WEnd
 	Next
 
+	PathingSetCosts()
+
 	Local $walkableCount = 0
 	For $c = 0 To $cellCount - 1
 		If $walkable[$c] Then $walkableCount += 1
 	Next
 	$pathing_walkable_count = $walkableCount
 	$pathing_overlap_count = $cellCount - $squares
-	Local $stamp[$cellCount]
+	Local $stamp[$cellCount], $chainStamp[$cellCount]
 	$pathing_stamp = $stamp
+	$pathing_chain_stamp = $chainStamp
+	$pathing_chain_value = 0
 	$pathing_stamp_value = 0
 	$pathing_trapezoid_count = $count
 	$pathing_search_start = -1
 	$pathing_order_count = 0
+EndFunc
+
+
+;~ Cells with less than the 4 squares around linked are next to a wall (or the edge of the map): they cost
+;~ $PATHING_COST_EDGE, their linked cells $PATHING_COST_NEAR_EDGE, the others 1
+Func PathingSetCosts()
+	Local $n = $pathing_cell_count
+	Local $edge[$n], $cost[$n]
+	For $c = 0 To $n - 1
+		$edge[$c] = False
+		If Not $pathing_walkable[$c] Then ContinueLoop
+		Local $squares = 0, $seen = ''
+		Local $base = $c * $PATHING_LINK_SLOTS
+		For $k = $base To $base + $pathing_degree[$c] - 1
+			Local $square = $pathing_cell_square[$pathing_links[$k]]
+			If $square == $pathing_cell_square[$c] Or StringInStr($seen, '|' & $square & '|') Then ContinueLoop
+			$seen &= '|' & $square & '|'
+			$squares += 1
+		Next
+		$edge[$c] = $squares < 4
+	Next
+	For $c = 0 To $n - 1
+		If $edge[$c] Then
+			$cost[$c] = $PATHING_COST_EDGE
+			ContinueLoop
+		EndIf
+		$cost[$c] = 1
+		$base = $c * $PATHING_LINK_SLOTS
+		For $k = $base To $base + $pathing_degree[$c] - 1
+			If $edge[$pathing_links[$k]] Then
+				$cost[$c] = $PATHING_COST_NEAR_EDGE
+				ExitLoop
+			EndIf
+		Next
+	Next
+	$pathing_cell_edge = $edge
+	$pathing_cell_cost = $cost
 EndFunc
 
 
@@ -608,6 +664,16 @@ Func PathingSetTrapezoids(ByRef $trapezoids, ByRef $planes)
 	$pathing_trapezoid_hi_right = $hiRight
 	$pathing_trapezoid_plane = $plane
 	$pathing_trapezoid_valid = $valid
+	Local $minX[$count], $maxX[$count], $stamp[$count]
+	For $t = 0 To $count - 1
+		If Not $valid[$t] Then ContinueLoop
+		$minX[$t] = _Min($loLeft[$t], $hiLeft[$t])
+		$maxX[$t] = _Max($loRight[$t], $hiRight[$t])
+	Next
+	$pathing_trapezoid_min_x = $minX
+	$pathing_trapezoid_max_x = $maxX
+	$pathing_trapezoid_stamp = $stamp
+	$pathing_trapezoid_stamp_value = 0
 EndFunc
 
 
@@ -707,87 +773,52 @@ Func PathingLink($a, $b)
 EndFunc
 
 
-;~ True when the player can walk between two cells of the same square ($direction 0) or of the square on the right (1) or above (2)
+;~ True when the player can walk between two cells of the same square ($direction 0) or of the square on the right (1)
+;~ or above (2): a chain of linked trapezoids (neighbours on a plane, portals between planes) goes from one centre's
+;~ trapezoid to the other's, crossing only edges in the area of the two squares. Walls between the squares, and planes
+;~ only joined somewhere else (a bridge over a street), have no such chain; doorways, steps and thresholds thinner
+;~ than a square do.
 Func PathingCellsJoin($a, $b, $direction)
 	Local $ta = $pathing_cell_trapezoid[$a], $tb = $pathing_cell_trapezoid[$b]
-	; Other planes: only through a portal
-	If $pathing_cell_plane[$a] <> $pathing_cell_plane[$b] Then Return PathingPortalNear($ta, $tb) Or PathingPortalNear($tb, $ta)
-	If $ta == $tb Then Return True
-	If $direction == 0 Then Return False
-	If Not $pathing_cell_exact[$a] Or Not $pathing_cell_exact[$b] Then Return PathingTrapezoidsNear($ta, $tb)
-	; Side by side: the sides of the trapezoids are walls, so the centres must be in trapezoids sharing the row's edge
-	If $direction == 1 Then Return PathingTrapezoidsLinked($ta, $tb)
-	; One above the other: following the trapezoids from one centre to the other
-	Return PathingTraceY($ta, PathingCellX($a), PathingCellY($a), PathingCellY($b), $tb)
+	If $ta == $tb Then Return $direction <> 0
+	Local $margin = $pathing_cell / 2
+	Local $x0 = _Min(PathingCellX($a), PathingCellX($b)) - $pathing_cell / 2 - $margin
+	Local $x1 = _Max(PathingCellX($a), PathingCellX($b)) + $pathing_cell / 2 + $margin
+	Local $y0 = _Min(PathingCellY($a), PathingCellY($b)) - $pathing_cell / 2 - $margin
+	Local $y1 = _Max(PathingCellY($a), PathingCellY($b)) + $pathing_cell / 2 + $margin
+	Return PathingTrapezoidChain($ta, $tb, $x0, $y0, $x1, $y1)
 EndFunc
 
 
-Func PathingTrapezoidsLinked($a, $b)
-	For $k = $pathing_trapezoid_first[$a] To $pathing_trapezoid_first[$a + 1] - 1
-		If $pathing_trapezoid_links[$k] == $b Then Return True
-	Next
-	Return False
-EndFunc
-
-
-;~ Same trapezoid, linked, or both linked to a third one of the same plane
-Func PathingTrapezoidsNear($a, $b)
-	If $a == $b Or PathingTrapezoidsLinked($a, $b) Then Return True
-	For $k = $pathing_trapezoid_first[$a] To $pathing_trapezoid_first[$a + 1] - 1
-		Local $n = $pathing_trapezoid_links[$k]
-		If $pathing_trapezoid_plane[$n] <> $pathing_trapezoid_plane[$a] Then ContinueLoop
-		If PathingTrapezoidsLinked($n, $b) Then Return True
-	Next
-	Return False
-EndFunc
-
-
-;~ True when a portal joins a trapezoid, or one of its neighbours on its plane, to a trapezoid of another plane
-Func PathingPortalNear($a, $b)
-	If PathingTrapezoidsLinked($a, $b) Then Return True
-	For $k = $pathing_trapezoid_first[$a] To $pathing_trapezoid_first[$a + 1] - 1
-		Local $n = $pathing_trapezoid_links[$k]
-		If $pathing_trapezoid_plane[$n] <> $pathing_trapezoid_plane[$a] Then ContinueLoop
-		If PathingTrapezoidsLinked($n, $b) Then Return True
-	Next
-	Return False
-EndFunc
-
-
-;~ True when the vertical segment from (x, y0) in trapezoid $t to (x, y1) in trapezoid $target stays on the plane:
-;~ crossing the top (or bottom) edges into the neighbour trapezoids under x
-Func PathingTraceY($t, $x, $y0, $y1, $target)
-	Local $up = $y1 > $y0
-	Local $plane = $pathing_trapezoid_plane[$t]
-	Local $previous = -1
-	For $step = 1 To 64
-		If $t == $target Then Return True
-		Local $edge
-		If $up Then
-			$edge = $pathing_trapezoid_hi_y[$t]
-			If $edge > $y1 + 0.5 Then Return False
-		Else
-			$edge = $pathing_trapezoid_lo_y[$t]
-			If $edge < $y1 - 0.5 Then Return False
-		EndIf
-		Local $following = -1
+;~ True when linked trapezoids lead from $from to $to, each step crossing the edge two trapezoids share (the overlap of
+;~ their bounding boxes) inside the rectangle x0..x1, y0..y1
+Func PathingTrapezoidChain($from, $to, $x0, $y0, $x1, $y1)
+	$pathing_trapezoid_stamp_value += 1
+	Local $stamp = $pathing_trapezoid_stamp_value
+	Local $queue[$PATHING_CHAIN_LIMIT]
+	Local $head = 0, $tail = 1
+	$queue[0] = $from
+	$pathing_trapezoid_stamp[$from] = $stamp
+	While $head < $tail
+		Local $t = $queue[$head]
+		$head += 1
 		For $k = $pathing_trapezoid_first[$t] To $pathing_trapezoid_first[$t + 1] - 1
 			Local $n = $pathing_trapezoid_links[$k]
-			If $n == $previous Or $pathing_trapezoid_plane[$n] <> $plane Or Not $pathing_trapezoid_valid[$n] Then ContinueLoop
-			If $up Then
-				If Abs($pathing_trapezoid_lo_y[$n] - $edge) > 0.5 Then ContinueLoop
-				If $x < $pathing_trapezoid_lo_left[$n] - 1 Or $x > $pathing_trapezoid_lo_right[$n] + 1 Then ContinueLoop
-			Else
-				If Abs($pathing_trapezoid_hi_y[$n] - $edge) > 0.5 Then ContinueLoop
-				If $x < $pathing_trapezoid_hi_left[$n] - 1 Or $x > $pathing_trapezoid_hi_right[$n] + 1 Then ContinueLoop
-			EndIf
-			$following = $n
-			ExitLoop
+			If $pathing_trapezoid_stamp[$n] == $stamp Or Not $pathing_trapezoid_valid[$n] Then ContinueLoop
+			; Shared edge: overlap of the bounding boxes, inside the rectangle
+			Local $ex0 = _Max($pathing_trapezoid_min_x[$t], $pathing_trapezoid_min_x[$n])
+			Local $ex1 = _Min($pathing_trapezoid_max_x[$t], $pathing_trapezoid_max_x[$n])
+			Local $ey0 = _Max($pathing_trapezoid_lo_y[$t], $pathing_trapezoid_lo_y[$n])
+			Local $ey1 = _Min($pathing_trapezoid_hi_y[$t], $pathing_trapezoid_hi_y[$n])
+			If $ex0 > $ex1 + 1 Or $ey0 > $ey1 + 1 Then ContinueLoop
+			If $ex0 > $x1 Or $ex1 < $x0 Or $ey0 > $y1 Or $ey1 < $y0 Then ContinueLoop
+			If $n == $to Then Return True
+			$pathing_trapezoid_stamp[$n] = $stamp
+			If $tail >= $PATHING_CHAIN_LIMIT Then Return False
+			$queue[$tail] = $n
+			$tail += 1
 		Next
-		If $following == -1 Then Return False
-		$previous = $t
-		$t = $following
-	Next
+	WEnd
 	Return False
 EndFunc
 
@@ -1010,35 +1041,74 @@ Func PathingUnblockAll()
 EndFunc
 
 
-;~ Breadth-first search from a cell over the links of walkable cells: fills $pathing_distance, $pathing_parent, $pathing_order
+;~ Search from a cell over the links of walkable cells, cheapest first (Dial's buckets: cells next to walls cost
+;~ more, so paths keep to the middle of corridors): fills $pathing_distance (cost + 1), $pathing_parent, $pathing_order
 Func PathingSearchFrom($start)
 	Local $n = $pathing_cell_count
-	Local $distance[$n], $parent[$n], $order[$n]
-	Local $head = 0, $tail = 0
+	Local $distance[$n], $parent[$n], $order[$n], $done[$n]
+	Local $count = 0
+	; Pushed cells: one chain per bucket (cost modulo $PATHING_BUCKETS), lazily dropped when already done
+	Local $size = $n + 16
+	Local $entryCell[$size], $entryNext[$size], $entries = 0, $pending = 0
+	Local $bucketHead[$PATHING_BUCKETS], $bucketTail[$PATHING_BUCKETS]
+	For $b = 0 To $PATHING_BUCKETS - 1
+		$bucketHead[$b] = -1
+		$bucketTail[$b] = -1
+	Next
 	If $start >= 0 And $start < $n And $pathing_walkable[$start] == 1 Then
 		$distance[$start] = 1
 		$parent[$start] = -1
-		$order[0] = $start
-		$tail = 1
+		$entryCell[0] = $start
+		$entryNext[0] = -1
+		$bucketHead[1] = 0
+		$bucketTail[1] = 0
+		$entries = 1
+		$pending = 1
 	EndIf
-	While $head < $tail
-		Local $cell = $order[$head]
-		$head += 1
-		Local $next = $distance[$cell] + 1
-		Local $base = $cell * $PATHING_LINK_SLOTS
-		For $k = $base To $base + $pathing_degree[$cell] - 1
-			Local $neighbour = $pathing_links[$k]
-			If $pathing_walkable[$neighbour] <> 1 Or $distance[$neighbour] Then ContinueLoop
-			$distance[$neighbour] = $next
-			$parent[$neighbour] = $cell
-			$order[$tail] = $neighbour
-			$tail += 1
-		Next
+	Local $current = 1
+	While $pending > 0
+		Local $bucket = Mod($current, $PATHING_BUCKETS)
+		While $bucketHead[$bucket] <> -1
+			Local $entry = $bucketHead[$bucket]
+			$bucketHead[$bucket] = $entryNext[$entry]
+			If $bucketHead[$bucket] == -1 Then $bucketTail[$bucket] = -1
+			$pending -= 1
+			Local $cell = $entryCell[$entry]
+			If $done[$cell] Or $distance[$cell] <> $current Then ContinueLoop
+			$done[$cell] = 1
+			$order[$count] = $cell
+			$count += 1
+			Local $base = $cell * $PATHING_LINK_SLOTS
+			For $k = $base To $base + $pathing_degree[$cell] - 1
+				Local $neighbour = $pathing_links[$k]
+				If $pathing_walkable[$neighbour] <> 1 Or $done[$neighbour] Then ContinueLoop
+				Local $cost = $current + $pathing_cell_cost[$neighbour]
+				If $distance[$neighbour] And $distance[$neighbour] <= $cost Then ContinueLoop
+				$distance[$neighbour] = $cost
+				$parent[$neighbour] = $cell
+				If $entries >= $size Then
+					$size *= 2
+					ReDim $entryCell[$size], $entryNext[$size]
+				EndIf
+				Local $target = Mod($cost, $PATHING_BUCKETS)
+				$entryCell[$entries] = $neighbour
+				$entryNext[$entries] = -1
+				If $bucketTail[$target] == -1 Then
+					$bucketHead[$target] = $entries
+				Else
+					$entryNext[$bucketTail[$target]] = $entries
+				EndIf
+				$bucketTail[$target] = $entries
+				$entries += 1
+				$pending += 1
+			Next
+		WEnd
+		$current += 1
 	WEnd
 	$pathing_distance = $distance
 	$pathing_parent = $parent
 	$pathing_order = $order
-	$pathing_order_count = $tail
+	$pathing_order_count = $count
 	$pathing_search_start = $start
 EndFunc
 
@@ -1050,17 +1120,39 @@ Func PathingIsReached($cell)
 EndFunc
 
 
+;~ Number of steps from the start of the last search to a reached cell, -1 when not reached
+Func PathingStepsTo($cell)
+	If Not PathingIsReached($cell) Then Return -1
+	Local $steps = 0
+	While $pathing_parent[$cell] <> -1
+		$steps += 1
+		$cell = $pathing_parent[$cell]
+	WEnd
+	Return $steps
+EndFunc
+
+
 ;~ Waypoints from the start of the last search to a reached cell: [n][3] array of x, y, plane (start excluded). Empty when not reached.
 Func PathingPathTo($target)
 	Local $empty[0][3]
 	If Not PathingIsReached($target) Then Return $empty
 	; Cells from the start to the target
-	Local $length = $pathing_distance[$target]
-	Local $chain[$length]
+	Local $length = 0
 	Local $cell = $target
+	While $cell <> -1
+		$length += 1
+		$cell = $pathing_parent[$cell]
+	WEnd
+	Local $chain[$length]
+	$cell = $target
 	For $i = $length - 1 To 0 Step -1
 		$chain[$i] = $cell
 		$cell = $pathing_parent[$cell]
+	Next
+	; Cells of the chain may be next to walls, other cells on a straight leg may not
+	$pathing_chain_value += 1
+	For $i = 0 To $length - 1
+		$pathing_chain_stamp[$chain[$i]] = $pathing_chain_value
 	Next
 	If $length < 2 Then
 		Local $single[1][3] = [[PathingCellX($target), PathingCellY($target), $pathing_cell_plane[$target]]]
@@ -1076,7 +1168,7 @@ Func PathingPathTo($target)
 		While $furthest + 1 < $length
 			Local $candidate = $chain[$furthest + 1]
 			If PathingCellsDistance($chain[$anchor], $candidate) > $maxLegCells Then ExitLoop
-			If Not PathingIsLineWalkable($chain[$anchor], $candidate) Then ExitLoop
+			If Not PathingIsLineWalkable($chain[$anchor], $candidate, True) Then ExitLoop
 			$furthest += 1
 		WEnd
 		$points[$count][0] = PathingCellX($chain[$furthest])
@@ -1099,8 +1191,9 @@ Func PathingCellsDistance($a, $b)
 EndFunc
 
 
-;~ True when the straight line between two cells of the same plane goes through linked walkable cells of that plane
-Func PathingIsLineWalkable($a, $b)
+;~ True when the straight line between two cells of the same plane goes through linked walkable cells of that plane.
+;~ $offWalls: cells next to a wall are only allowed on the chain of the last PathingPathTo, or next to either end.
+Func PathingIsLineWalkable($a, $b, $offWalls = False)
 	If $a < 0 Or $b < 0 Or $pathing_cell_plane[$a] <> $pathing_cell_plane[$b] Then Return False
 	Local $squareA = $pathing_cell_square[$a], $squareB = $pathing_cell_square[$b]
 	Local $x = Mod($squareA, $pathing_width), $y = Floor($squareA / $pathing_width)
@@ -1128,6 +1221,9 @@ Func PathingIsLineWalkable($a, $b)
 		EndIf
 		$cell = PathingLinkedCellOn($cell, $y * $pathing_width + $x)
 		If $cell == -1 Then Return False
+		; Leaving or reaching a cell by a wall goes by the wall
+		If $offWalls And $pathing_cell_edge[$cell] And $pathing_chain_stamp[$cell] <> $pathing_chain_value _
+			And $ix + $iy > 1 And $ix + $iy < $nx + $ny - 1 Then Return False
 	WEnd
 	Return $cell == $b
 EndFunc

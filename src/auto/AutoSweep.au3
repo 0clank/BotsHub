@@ -29,7 +29,7 @@
 ;   3. no progress (nothing new seen, no kill) for $AUTO_SWEEP_NO_PROGRESS_MS: /stuck and moving around,
 ;      then going back the way it came, then skipping the unseen parts nearby, then the whole pass;
 ;   4. before finishing, skipped spots and blocked cells are tried again, $AUTO_SWEEP_RETRIES times.
-; - Levels: the grid knows which planes (bridges, roofs, stairs) join, and every move is sent with its plane.
+; - Levels: the grid knows which planes (bridges, roofs, stairs) join; paths keep to the middle of corridors.
 ; - Foes are only fought and hunted when the grid has a way to them: foes on a bridge above or behind a
 ;   wall are left alone, instead of being attacked until the fight times out or walked at into the wall.
 ; - Map exits are never walked to, and straight walks are cut into legs of at most $PATHING_MAX_LEG.
@@ -53,6 +53,15 @@ Global Const $AUTO_SWEEP_MAX_DURATION_MS = 3 * 60 * 60 * 1000
 Global Const $AUTO_SWEEP_FIGHT_RANGE = $WIDE_PLAYER_AGGRO_RANGE
 ; Foes closer than this are hunted
 Global Const $AUTO_SWEEP_HUNT_RANGE = $RANGE_COMPASS
+; Foes are only hunted when the walk to them is at most this long (a foe close by in a straight line can be a long
+; way round, back over ground already seen)
+Global Const $AUTO_SWEEP_HUNT_WALK = 1.5 * $RANGE_COMPASS
+; Unconnected parts of the map smaller than this (cells) are not walked to
+Global Const $AUTO_SWEEP_MIN_PIECE = 10
+; Unconnected parts of the map further than this in a straight line are not walked to
+Global Const $AUTO_SWEEP_MAX_STRAIGHT = 3000
+; Walks to unseen parts longer than this are told in the log
+Global Const $AUTO_SWEEP_LONG_TRIP = 3000
 ; Foes this close on the player's level are fought even where the grid sees no way to them
 Global Const $AUTO_SWEEP_CLOSE_RANGE = 600
 Global Const $AUTO_SWEEP_FIGHT_TIMEOUT_MS = 3 * 60 * 1000
@@ -73,6 +82,11 @@ Global Const $AUTO_SWEEP_WAYPOINT_PRECISION = 150
 ; Not moving for this long while walking: the move is sent again; after a few times, the target is given up
 Global Const $AUTO_SWEEP_STUCK_MS = 1500
 Global Const $AUTO_SWEEP_STUCK_RETRIES = 4
+; Cells blocked on each side across the way the player was going when it ran into a wall
+Global Const $AUTO_SWEEP_BLOCK_WIDTH = 2
+; Moves sent with the waypoint's plane, or with plane 0 like the game's own minimap moves (the game then finds
+; the plane). Plane 0: sending the planes made the player walk into walls in game.
+Global Const $AUTO_SWEEP_SEND_PLANE = False
 ; Cells around a target that could not be reached are skipped, in cells
 Global Const $AUTO_SWEEP_SKIP_RADIUS = 3
 
@@ -236,15 +250,34 @@ Func AutoSweepRun()
 		; Then the nearest unseen part of the map that can be reached
 		Local $target = AutoSweepNearestUnseenReachedCell()
 		If $target <> -1 Then
+			Local $trip = PathingStepsTo($target) * $pathing_cell
+			If $trip > $AUTO_SWEEP_LONG_TRIP Then Info('Nothing unseen nearby: walking ' & $trip & ' to (' & Round(PathingCellX($target)) & ', ' & Round(PathingCellY($target)) & ')')
 			Local $result = AutoSweepWalkPath(PathingPathTo($target), $target, 0)
 			If $result == $AUTO_SWEEP_WALK_STUCK Then AutoSweepTargetFailed($target)
 			ContinueLoop
 		EndIf
 
-		; Then unseen parts that the grid does not connect (other planes, narrow passages): straight there, the game finds the way
+		; Then unseen parts that the grid does not connect: straight there when close, the game finds the way.
+		; Tiny pieces and far ones are left: a straight walk there mostly runs into walls.
 		$target = AutoSweepNearestUnseenCell()
 		If $target <> -1 Then
-			Debug('Going to an unconnected part of the map at (' & Round(PathingCellX($target)) & ', ' & Round(PathingCellY($target)) & ')')
+			Local $piece = PathingConnectedCells($target)
+			If UBound($piece) < $AUTO_SWEEP_MIN_PIECE Then
+				For $i = 0 To UBound($piece) - 1
+					$auto_sweep_skipped[$piece[$i]] = 1
+				Next
+				ContinueLoop
+			EndIf
+			Local $straight = ComputeDistance(DllStructGetData($me, 'X'), DllStructGetData($me, 'Y'), PathingCellX($target), PathingCellY($target))
+			If $straight > $AUTO_SWEEP_MAX_STRAIGHT Then
+				For $i = 0 To UBound($piece) - 1
+					$auto_sweep_skipped[$piece[$i]] = 1
+				Next
+				Info('No way along the grid to the part of the map at (' & Round(PathingCellX($target)) & ', ' & Round(PathingCellY($target)) _
+					& '), ' & Round($straight) & ' away: leaving its ' & UBound($piece) & ' cells')
+				ContinueLoop
+			EndIf
+			Info('Going to an unconnected part of the map at (' & Round(PathingCellX($target)) & ', ' & Round(PathingCellY($target)) & ')')
 			$result = AutoSweepWalkPath(AutoSweepDirectPath(PathingCellX($target), PathingCellY($target), PathingCellPlane($target)), $target, 0)
 			If $result == $AUTO_SWEEP_WALK_STUCK Or $result == $AUTO_SWEEP_WALK_ARRIVED Then AutoSweepSkipUnconnected($target)
 			ContinueLoop
@@ -329,7 +362,8 @@ Func AutoSweepMarkSeen($force = False)
 	Local $plane = DllStructGetData($me, 'Plane')
 	AutoSweepDropCrumb($x, $y, $plane)
 
-	Local $start = PathingNearestWalkableCell($x, $y, 2, $plane)
+	; Up to 4 squares: next to a map exit, the cells around the player are not walkable
+	Local $start = PathingNearestWalkableCell($x, $y, 4, $plane)
 	If $start == -1 Then Return
 	; Paths along the grid are up to about 1.4 times longer than straight lines
 	Local $cells = PathingCellsWithin($start, Ceiling(1.4 * $auto_sweep_cover_range / $pathing_cell), $auto_sweep_cover_range)
@@ -416,18 +450,23 @@ Func AutoSweepTargetFailed($target)
 EndFunc
 
 
-;~ Blocks the cells between where the player got stuck and the waypoint it was going to, 1 to 2 cells ahead
+;~ Blocks a stretch of the wall the player ran into, which the grid does not know about: the cells 1 to 2 cells
+;~ ahead, $AUTO_SWEEP_BLOCK_WIDTH cells to each side across the way it was going, so the next path does not try the
+;~ cell right next to it, bump after bump along the wall
 Func AutoSweepBlockAhead()
 	Local $distance = ComputeDistance($auto_sweep_stuck_x, $auto_sweep_stuck_y, $auto_sweep_stuck_to_x, $auto_sweep_stuck_to_y)
 	If $distance < 1 Then Return
+	Local $dx = ($auto_sweep_stuck_to_x - $auto_sweep_stuck_x) / $distance, $dy = ($auto_sweep_stuck_to_y - $auto_sweep_stuck_y) / $distance
 	Local $own = PathingCellAt($auto_sweep_stuck_x, $auto_sweep_stuck_y, $auto_sweep_stuck_plane)
 	For $k = 1 To 2
-		Local $ratio = _Min(1, $k * $pathing_cell / $distance)
-		Local $cell = PathingCellAt($auto_sweep_stuck_x + ($auto_sweep_stuck_to_x - $auto_sweep_stuck_x) * $ratio, _
-			$auto_sweep_stuck_y + ($auto_sweep_stuck_to_y - $auto_sweep_stuck_y) * $ratio, $auto_sweep_stuck_plane)
-		If $cell <> $own Then PathingBlockCell($cell)
+		Local $ahead = _Min($distance, $k * $pathing_cell)
+		For $side = -$AUTO_SWEEP_BLOCK_WIDTH To $AUTO_SWEEP_BLOCK_WIDTH
+			Local $cell = PathingCellAt($auto_sweep_stuck_x + $dx * $ahead - $dy * $side * $pathing_cell, _
+				$auto_sweep_stuck_y + $dy * $ahead + $dx * $side * $pathing_cell, $auto_sweep_stuck_plane)
+			If $cell <> -1 And $cell <> $own Then PathingBlockCell($cell)
+		Next
 	Next
-	Debug('Stuck at (' & Round($auto_sweep_stuck_x) & ', ' & Round($auto_sweep_stuck_y) & '), looking for a way around')
+	Info('Stuck at (' & Round($auto_sweep_stuck_x) & ', ' & Round($auto_sweep_stuck_y) & '), looking for a way around')
 EndFunc
 
 
@@ -467,13 +506,13 @@ Func AutoSweepSkipUnconnected($target)
 	For $i = 0 To UBound($cells) - 1
 		$auto_sweep_skipped[$cells[$i]] = 1
 	Next
-	Debug('Could not walk to the part of the map at (' & Round(PathingCellX($target)) & ', ' & Round(PathingCellY($target)) & '), skipping its ' & UBound($cells) & ' cells')
+	Info('Could not walk to the part of the map at (' & Round(PathingCellX($target)) & ', ' & Round(PathingCellY($target)) & '), skipping its ' & UBound($cells) & ' cells')
 EndFunc
 
 
 ;~ A target that could not be reached: the cells around it are skipped for this pass
 Func AutoSweepSkipAround($target)
-	Debug('Could not reach (' & Round(PathingCellX($target)) & ', ' & Round(PathingCellY($target)) & '), skipping that spot')
+	Info('Could not reach (' & Round(PathingCellX($target)) & ', ' & Round(PathingCellY($target)) & '), skipping that spot')
 	Local $cells = PathingCellsAround($target, $AUTO_SWEEP_SKIP_RADIUS)
 	For $i = 0 To UBound($cells) - 1
 		$auto_sweep_skipped[$cells[$i]] = 1
@@ -539,7 +578,7 @@ Func AutoSweepBacktrack()
 		Local $index = Mod($auto_sweep_crumb_next - $i + $AUTO_SWEEP_CRUMBS, $AUTO_SWEEP_CRUMBS)
 		Local $crumbX = $auto_sweep_crumb_positions[$index][0], $crumbY = $auto_sweep_crumb_positions[$index][1], $crumbPlane = $auto_sweep_crumb_positions[$index][2]
 		If ComputeDistance($x, $y, $crumbX, $crumbY) < $AUTO_SWEEP_BACKTRACK_DISTANCE Then ContinueLoop
-		Debug('Going back to (' & Round($crumbX) & ', ' & Round($crumbY) & ')')
+		Info('Going back to (' & Round($crumbX) & ', ' & Round($crumbY) & ')')
 		Local $start = AutoSweepAgentCell($me)
 		Local $target = PathingNearestWalkableCell($crumbX, $crumbY, 6, $crumbPlane)
 		If $start <> -1 And $target <> -1 Then
@@ -613,7 +652,7 @@ EndFunc
 Func AutoSweepIgnoreFoe($agent, $reason)
 	Local $id = DllStructGetData($agent, 'ID')
 	If $id == 0 Then Return
-	Debug('Giving up on foe ' & $id & ' (model ' & DllStructGetData($agent, 'ModelID') & '): ' & $reason)
+	Info('Giving up on foe ' & $id & ' (model ' & DllStructGetData($agent, 'ModelID') & '): ' & $reason)
 	$auto_sweep_ignored_foes[String($id)] = True
 EndFunc
 
@@ -643,13 +682,15 @@ Func AutoSweepCanReach($agent)
 EndFunc
 
 
-;~ Foe on the compass to hunt: the nearest in walking distance among those the grid has a way to, Null when none
+;~ Foe on the compass to hunt: the nearest in walking distance among those the grid has a way to, not further than
+;~ $AUTO_SWEEP_HUNT_WALK along it, Null when none
 Func AutoSweepHuntTarget($me)
 	Local $foes = GetFoesInRangeOfAgent($me, $AUTO_SWEEP_HUNT_RANGE, AutoSweepFoeFilter)
 	Local $best = Null, $bestDistance = 0, $found = False
 	For $foe In $foes
 		Local $cell = AutoSweepAgentCell($foe, 3)
 		If $cell == -1 Or Not PathingIsReached($cell) Then ContinueLoop
+		If PathingStepsTo($cell) * $pathing_cell > $AUTO_SWEEP_HUNT_WALK Then ContinueLoop
 		If Not $found Or $pathing_distance[$cell] < $bestDistance Then
 			$best = $foe
 			$bestDistance = $pathing_distance[$cell]
@@ -667,7 +708,7 @@ Func AutoSweepDirectPath($x, $y, $plane)
 	Local $fromX = DllStructGetData($me, 'X'), $fromY = DllStructGetData($me, 'Y'), $fromPlane = DllStructGetData($me, 'Plane')
 	If PathingSegmentNearExit($fromX, $fromY, $x, $y) Then
 		Local $none[0][3]
-		Debug('Not walking straight to (' & Round($x) & ', ' & Round($y) & '): a map exit is on the way')
+		Info('Not walking straight to (' & Round($x) & ', ' & Round($y) & '): a map exit is on the way')
 		Return $none
 	EndIf
 	Local $legs = _Max(1, Ceiling(ComputeDistance($fromX, $fromY, $x, $y) / $PATHING_MAX_LEG))
@@ -688,6 +729,8 @@ Func AutoSweepHunt($foe)
 		AutoSweepIgnoreFoe($foe, 'no way to it')
 		Return
 	EndIf
+	Info('Hunting foe ' & DllStructGetData($foe, 'ID') & ' at (' & Round(DllStructGetData($foe, 'X')) & ', ' & Round(DllStructGetData($foe, 'Y')) _
+		& '), ' & PathingStepsTo($target) * $pathing_cell & ' away walking')
 	Local $result = AutoSweepWalkPath(PathingPathTo($target), -1, DllStructGetData($foe, 'ID'))
 	; Arriving or getting stuck without meeting it in fight range: out of reach
 	If $result == $AUTO_SWEEP_WALK_ARRIVED Or $result == $AUTO_SWEEP_WALK_STUCK Then AutoSweepIgnoreFoe($foe, $result == $AUTO_SWEEP_WALK_STUCK ? 'could not reach it' : 'still out of range at its position')
@@ -708,7 +751,7 @@ Func AutoSweepWalkPath($path, $seenTarget, $foeID)
 		Local $stuckTimer = TimerInit()
 		Local $retries = 0
 		Local $lastX = DllStructGetData($me, 'X'), $lastY = DllStructGetData($me, 'Y')
-		PathingMove($x, $y, $plane)
+		AutoSweepMove($x, $y, $plane)
 		While GetDistanceToPoint($me, $x, $y) > $AUTO_SWEEP_WAYPOINT_PRECISION
 			If $runtime_status <> 'RUNNING' Then Return $AUTO_SWEEP_WALK_STOP
 			If IsPlayerDead() Then Return $AUTO_SWEEP_WALK_FIGHT
@@ -741,16 +784,55 @@ Func AutoSweepWalkPath($path, $seenTarget, $foeID)
 			ElseIf TimerDiff($stuckTimer) > $AUTO_SWEEP_STUCK_MS Then
 				$retries += 1
 				If $retries > $AUTO_SWEEP_STUCK_RETRIES Then Return AutoSweepStuckAt($myX, $myY, $x, $y, $plane)
-				; Sideways first, then the waypoint again
-				Local $angle = Random(0, 6.283)
-				PathingMove($myX + 400 * Cos($angle), $myY + 400 * Sin($angle), DllStructGetData($me, 'Plane'))
+				; Towards open ground nearby first, then the waypoint again
+				AutoSweepSidestep($me)
 				Sleep(700)
-				PathingMove($x, $y, $plane)
+				AutoSweepMove($x, $y, $plane)
 				$stuckTimer = TimerInit()
 			EndIf
 		WEnd
 	Next
 	Return $AUTO_SWEEP_WALK_ARRIVED
+EndFunc
+
+
+;~ Moves to a waypoint
+Func AutoSweepMove($x, $y, $plane)
+	PathingMove($x, $y, $AUTO_SWEEP_SEND_PLANE ? $plane : 0)
+EndFunc
+
+
+;~ Steps to open ground 300 to 700 away along the grid, away from walls when there is some; a random step otherwise
+Func AutoSweepSidestep($me)
+	Local $x = DllStructGetData($me, 'X'), $y = DllStructGetData($me, 'Y')
+	Local $start = AutoSweepAgentCell($me, 2)
+	Local $cells = $start == -1 ? Null : PathingCellsWithin($start, 6, 700)
+	Local $open[0], $any[0]
+	If IsArray($cells) Then
+		ReDim $open[UBound($cells)], $any[UBound($cells)]
+		Local $openCount = 0, $anyCount = 0
+		For $i = 0 To UBound($cells) - 1
+			Local $cell = $cells[$i]
+			If ComputeDistance($x, $y, PathingCellX($cell), PathingCellY($cell)) < 300 Then ContinueLoop
+			$any[$anyCount] = $cell
+			$anyCount += 1
+			If $pathing_cell_edge[$cell] Then ContinueLoop
+			$open[$openCount] = $cell
+			$openCount += 1
+		Next
+		Local $chosen = -1
+		If $openCount > 0 Then
+			$chosen = $open[Random(0, $openCount - 1, 1)]
+		ElseIf $anyCount > 0 Then
+			$chosen = $any[Random(0, $anyCount - 1, 1)]
+		EndIf
+		If $chosen <> -1 Then
+			AutoSweepMove(PathingCellX($chosen), PathingCellY($chosen), PathingCellPlane($chosen))
+			Return
+		EndIf
+	EndIf
+	Local $angle = Random(0, 6.283)
+	AutoSweepMove($x + 400 * Cos($angle), $y + 400 * Sin($angle), DllStructGetData($me, 'Plane'))
 EndFunc
 
 
