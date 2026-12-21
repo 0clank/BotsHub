@@ -13,8 +13,9 @@
 ; WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 ; See the License for the specific language governing permissions and
 ; limitations under the License.
-
-; GUI built with GuiBuilderPlus
+;
+; Layout: a top bar (character), a bot list on the left (categories, search), and on the right the selected
+; bot header (variants, presets) above the tab pages. Each tab page and each bar is a child window.
 #CE ===========================================================================
 
 Opt('GUIOnEventMode', True)
@@ -28,11 +29,16 @@ Opt('GUICloseOnESC', False)
 #include <ButtonConstants.au3>
 #include <WindowsConstants.au3>
 #include <ComboConstants.au3>
-#include <GuiTab.au3>
+#include <EditConstants.au3>
+#include <FileConstants.au3>
+#include <TreeViewConstants.au3>
 #include <GuiRichEdit.au3>
 #include <GuiTreeView.au3>
 #include <GuiComboBox.au3>
+#include <GuiEdit.au3>
 
+#include '../lib/BotsHub-GUI-Theme.au3'
+#include '../lib/BotsHub-Catalog.au3'
 #include '../lib/JSON.au3'
 #include '../lib/GWA2.au3'
 #include '../lib/GWA2_Assembly.au3'
@@ -103,24 +109,49 @@ Global Const $GUI_COMBOBOX_DROPDOWN_OPENED = 7
 Global Const $AVAILABLE_BAG_COUNTS = '|1|2|3|4|5'
 Global Const $AVAILABLE_WEAPON_SLOTS = '|0|1|2|3|4'
 Global Const $KIT_AMOUNT_CHOICE = '|0|1|2|3|4|5|6|7|8|9|10|11|12'
-Global Const $AVAILABLE_FARMS = '|Am Fah 600 Spirit Bond|Asuran|Barbarous Shore|Barbarous Shore Full|NF Q8 Chest Run|Boreal|Brightclaw|Bukdek Byway|Buying Bones|Buying Dust|Buying All|Buying Consets|Buying Feathers|Buying Granite|Buying Iron|CoF|Corsairs|Deldrimor|Drake Flesh|Dragon Moss|Dump Party Builds|Dynamic execution|Eden Iris|Feathers|Feathers Sin|Feathers Sin Fast|Focus Hanaku|Follower|FoW|FoW Tower of Courage|Froggy|Froggy no builds|' & _
-	'Froggy Hero Panels Test|Gemstone Margonite|Gemstone Stygian|Gemstone Torment|Gemstones|Gemstones HM|Gemstones HM Armor|Gemstones HM Armor nb|Gemstones HM Essence|Gemstones HM Essence nb|Gemstones HM Grail|Gemstones HM Grail nb|Gemstones no builds|Glint Challenge|Jade Brotherhood|Kappa|Kilroy|Kournans|Kurzick Drazach|Kurzick Ferndale|LDOA|Lightbringer|Lightbringer & Sunspear|LuxonMQ|LuxonSS|Mantids|Manual Mode|Ministerial Com. Sin|Ministerial Com. Sin no builds|' & _
-	'Ministerial Commendations|Minotaurs|Missing Daughter|Nexus Challenge|Norn|Omni Farm|Outcast Halcyon|Rhea''s Crater|Path Recorder|Pongmei|Pongmei Sin|Raptors|Sell, Salvage, Stash|Siege Golems|Skale Fins|Skrees|SoO|SoO Celerity|SoO Celerity + Armor|SoO Celerity last level|SoO Celerity + Armor no builds|SoO Celerity no builds|SoO no builds|SoO no builds Celerity last level|Spirit Slaves|Spirit Slaves Sin|' & _
-'Storage|Sunspear Armor|Tasca|Test Suite|Tests|Tonic Spammer|Tunnels Forsaken Custom|Tunnels Forsaken|UW Chamber Traps|Underworld|Underworld Plains Trainer|UnderworldPantheon|Vaettirs|Varajar Berserkers|Varajar Berserkers Path Record|Vanguard|Vanquish Blacktide Lahtenda|Vanquish Jokanur Zehlon|Voltaic|Voltaic no builds|Voltaic no builds Armor|Voltaic no builds Celerity|Voltaic no builds Grail|VSF Perma Tank|VSF Perma Tank Thommis|Wajjun Bazaar|War Supply Keiran|Warden Farm|Wingstorm|Zodiac'
 
-; Recent-farms convenience entries shown at the top of the farm dropdown.
+; Recently started farms, shown at the top of the bot list
 Global Const $RECENT_FARMS_LIMIT = 5
 Global Const $RECENT_FARMS_PATH = @ScriptDir & '/conf/recent_farms.txt'
-Global Const $RECENT_FARMS_SEPARATOR = '----------------'
+Global Const $RECENT_FARMS_CATEGORY = 'Recent'
+; Every bot variant keeps its own options in this folder, named after the farm (backslashes: FileOpen only creates missing folders for them)
+Global Const $BOT_OPTIONS_FOLDER = @ScriptDir & '\conf\farm\bots\'
+; Entries of the presets combo box that are not preset files
+Global Const $GUI_PRESETS_PLACEHOLDER = 'Presets'
+Global Const $GUI_PRESETS_SAVE = 'Save as preset' & ChrW(0x2026)
+Global Const $GUI_SEPARATOR = '  ' & ChrW(0x00B7) & '  '
+
+; Window layout
+Global Const $GUI_WIDTH = 860
+Global Const $GUI_HEIGHT = 676
+Global Const $GUI_TOPBAR_HEIGHT = 44
+Global Const $GUI_SIDEBAR_WIDTH = 220
+Global Const $GUI_CONTENT_X = 236
+Global Const $GUI_CONTENT_RIGHT = 840
+Global Const $GUI_TABS_Y = 156
+Global Const $GUI_PAGE_Y = 186
+Global Const $GUI_PAGE_HEIGHT = 446
+Global Const $GUI_BOTTOMBAR_HEIGHT = 44
+Global Const $GUI_VARIANT_PILL_COUNT = 14
+
+; Tab pages
+Global Const $GUI_PAGE_MAIN = 0
+Global Const $GUI_PAGE_OPTIONS = 1
+Global Const $GUI_PAGE_TEAM = 2
+Global Const $GUI_PAGE_INVENTORY = 3
+Global Const $GUI_PAGE_INFO = 4
+Global Const $GUI_PAGE_NAMES[] = ['Main', 'Options', 'Team', 'Inventory', 'Bot info']
 
 #Region GUI
 
-Global $gui_botshub, $gui_tabs_parent, $gui_tab_main, $gui_tab_runoptions, $gui_tab_lootoptions, $gui_tab_farminfos, $gui_tab_lootoptions, $gui_tab_teamoptions
-Global $gui_console, $gui_combo_characterchoice, $gui_combo_farmchoice, $gui_startbutton, $gui_farmprogress
+Global $gui_botshub, $gui_panel_top, $gui_panel_nav, $gui_panel_bottom, $gui_pages[5]
+Global $gui_tab_labels[5], $gui_tab_positions[5][2], $gui_tab_underline, $gui_current_page = $GUI_PAGE_MAIN
+Global $gui_input_search, $gui_tree_nav, $gui_dummy_navselect, $gui_dummy_search
+Global $gui_label_botname, $gui_label_botmeta, $gui_variant_pills[$GUI_VARIANT_PILL_COUNT], $gui_combo_presets, $gui_button_resetoptions
+Global $gui_console, $gui_combo_characterchoice, $gui_startbutton
 Global $gui_label_manualmode, $gui_input_manualmode, $gui_button_manualmode, $gui_renderbutton, $gui_renderlabel, _
 		$gui_label_bagscount, $gui_combo_bagscount, $gui_label_traveldistrict, $gui_combo_districtchoice, _
-		$gui_label_weaponslot, $gui_combo_weaponslot, $gui_icon_saveconfig, $gui_combo_configchoice
-
+		$gui_label_weaponslot, $gui_combo_weaponslot
 Global $gui_group_runinfos, _
 		$gui_label_runs_text, $gui_label_runs_value, $gui_label_successes_text, $gui_label_successes_value, $gui_label_failures_text, $gui_label_failures_value, $gui_label_successratio_text, $gui_label_successratio_value, _
 		$gui_label_time_text, $gui_label_time_value, $gui_label_timeperrun_text, $gui_label_timeperrun_value, $gui_label_experience_text, $gui_label_experience_value, $gui_label_chests_text, $gui_label_chests_value, _
@@ -161,234 +192,342 @@ Global $gui_group_otheroptions, $gui_button_openstorage, $gui_checkbox_gooffline
 Global $gui_label_characterbuilds, $gui_label_heroesbuilds, $gui_edit_characterbuilds, $gui_edit_heroesbuilds, $gui_label_farminformations
 Global $gui_treeview_lootoptions, $gui_label_lootoptionswarning, $gui_expandlootoptionsbutton, $gui_reducelootoptionsbutton, $gui_loadlootoptionsbutton, $gui_savelootoptionsbutton, $gui_applylootoptionsbutton
 
+; Bot list state
+Global $nav_items[]				; tree item handle (as string) -> 'C:<category>', 'B:<bot index>' or 'F:<farm>'
+Global $nav_bot_items[]			; bot index -> tree item handle
+Global $nav_item_ids[0]			; control IDs of the tree items, deleted when the list is rebuilt
+Global $nav_expanded[]			; category -> True when expanded
+Global $nav_rebuilding = False
+Global $nav_pending_item = 0
+Global $nav_pending_by_mouse = False
+Global $nav_last_variant[]		; bot index -> farm last picked for that bot
+Global $gui_selected_bot = -1
+
 
 ;------------------------------------------------------
 ; Title...........:	_guiCreate
 ; Description.....:	Create the main GUI
 ;------------------------------------------------------
 Func CreateBotsHubGUI()
-	; -1, -1 automatically positions GUI in the middle of the screen, alternatively can do calculations with inbuilt @DesktopWidth and @DesktopHeight
-	$gui_botshub = GUICreate('GW Bot Hub', 650, 530, -1, -1)
-	GUISetBkColor($COLOR_SILVER, $gui_botshub)
+	ThemeInit()
+	CatalogInit($farm_map)
+	$nav_expanded[$RECENT_FARMS_CATEGORY] = True
 
-	; === Buttons common to all tabs ===
-	$gui_combo_characterchoice = GUICtrlCreateCombo('No character selected', 10, 500, 150, 20)
-	$gui_combo_farmchoice = GUICtrlCreateCombo('Choose a farm', 170, 500, 150, 20, BitOR($CBS_DROPDOWN, $WS_VSCROLL))
-	$gui_startbutton = GUICtrlCreateButton('Start', 330, 500, 150, 21)
-	$gui_farmprogress = GUICtrlCreateProgress(490, 500, 150, 21)
-	$gui_combo_configchoice = GUICtrlCreateCombo('Default Farm Configuration', 400, 10, 210, 22, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
-	$gui_icon_saveconfig = GUICtrlCreatePic(@ScriptDir & '/doc/save.jpg', 615, 12, 20, 20)
-	GUICtrlSetData($gui_combo_farmchoice, BuildFarmComboData(), 'Choose a farm')
-	GUICtrlSetBkColor($gui_startbutton, $COLOR_LIGHTBLUE)
+	; -1, -1 automatically positions GUI in the middle of the screen
+	$gui_botshub = GUICreate('GW Bot Hub', $GUI_WIDTH, $GUI_HEIGHT, -1, -1, BitOR($GUI_SS_DEFAULT_GUI, $WS_CLIPCHILDREN))
+	ThemeApplyWindow($gui_botshub, $THEME_BG)
+	ThemeDarkTitleBar($gui_botshub)
+	GUISetOnEvent($GUI_EVENT_CLOSE, 'GuiMainButtonHandler', $gui_botshub)
 
-	GUISetOnEvent($GUI_EVENT_CLOSE, 'GuiMainButtonHandler')
+	; Tree view notifications arrive inside a Windows message handler: the work is done afterwards, through these dummies
+	$gui_dummy_navselect = GUICtrlCreateDummy()
+	GUICtrlSetOnEvent($gui_dummy_navselect, 'GuiNavigationHandler')
+	$gui_dummy_search = GUICtrlCreateDummy()
+	GUICtrlSetOnEvent($gui_dummy_search, 'GuiNavigationHandler')
+
+	CreateBotHeader()
+	CreateTopBar()
+	CreateNavigationPanel()
+	CreateStartBar()
+
+	For $page = 0 To UBound($GUI_PAGE_NAMES) - 1
+		$gui_pages[$page] = ThemedPanel($GUI_SIDEBAR_WIDTH, $GUI_PAGE_Y, $GUI_WIDTH - $GUI_SIDEBAR_WIDTH, $GUI_PAGE_HEIGHT, $THEME_BG, $gui_botshub)
+	Next
+	GUISwitch($gui_pages[$GUI_PAGE_MAIN])
+	CreateMainPage()
+	GUISwitch($gui_pages[$GUI_PAGE_OPTIONS])
+	CreateOptionsPage()
+	GUISwitch($gui_pages[$GUI_PAGE_TEAM])
+	CreateTeamPage()
+	GUISwitch($gui_pages[$GUI_PAGE_INVENTORY])
+	CreateInventoryPage()
+	GUISwitch($gui_pages[$GUI_PAGE_INFO])
+	CreateInfoPage()
+
+	GUISwitch($gui_botshub)
+	SelectPage($GUI_PAGE_MAIN)
+	BuildNavigationTree()
+
+	GUIRegisterMsg($WM_COMMAND, 'WM_COMMAND_Handler')
+	GUIRegisterMsg($WM_NOTIFY, 'WM_NOTIFY_Handler')
+EndFunc
+
+
+;~ Top bar: application name and character choice
+Func CreateTopBar()
+	$gui_panel_top = ThemedPanel(0, 0, $GUI_WIDTH, $GUI_TOPBAR_HEIGHT, $THEME_BG_BAR, $gui_botshub)
+	Local $title = GUICtrlCreateLabel('GW Bot Hub', 16, 12, 92, 20)
+	GUICtrlSetFont($title, 10.5, $FW_SEMIBOLD, $GUI_FONTNORMAL, $THEME_FONT)
+	GUICtrlSetColor($title, $THEME_TEXT_STRONG)
+	Local $version = GUICtrlCreateLabel('v' & $GW_BOT_HUB_VERSION, 110, 16, 60, 16)
+	GUICtrlSetColor($version, $THEME_TEXT_MUTED)
+	Local $characterLabel = GUICtrlCreateLabel('Character', 556, 15, 68, 16, $SS_RIGHT)
+	GUICtrlSetColor($characterLabel, $THEME_TEXT_MUTED)
+	$gui_combo_characterchoice = ThemedCombo('No character selected', 632, 11, 212, 22)
+	ThemeLine(0, $GUI_TOPBAR_HEIGHT - 1, $GUI_WIDTH, 1)
+	GUISetState(@SW_SHOW, $gui_panel_top)
+EndFunc
+
+
+;~ Bot list on the left: search box and tree of categories and bots
+Func CreateNavigationPanel()
+	Local $height = $GUI_HEIGHT - $GUI_TOPBAR_HEIGHT
+	$gui_panel_nav = ThemedPanel(0, $GUI_TOPBAR_HEIGHT, $GUI_SIDEBAR_WIDTH, $height, $THEME_BG_PANEL, $gui_botshub)
+	$gui_input_search = ThemedInput('', 12, 12, $GUI_SIDEBAR_WIDTH - 25, 24)
+	_GUICtrlEdit_SetCueBanner(GUICtrlGetHandle($gui_input_search), 'Search bots', True)
+	ThemedTip($gui_input_search, 'Filter bots by name or variant')
+	$gui_tree_nav = ThemedTreeView(6, 46, $GUI_SIDEBAR_WIDTH - 13, $height - 54, _
+		BitOR($TVS_HASBUTTONS, $TVS_LINESATROOT, $TVS_SHOWSELALWAYS, $TVS_FULLROWSELECT, $TVS_DISABLEDRAGDROP), 0, $THEME_BG_PANEL)
+	_GUICtrlTreeView_SetHeight(GUICtrlGetHandle($gui_tree_nav), 22)
+	_GUICtrlTreeView_SetIndent(GUICtrlGetHandle($gui_tree_nav), 12)
+	ThemeLine($GUI_SIDEBAR_WIDTH - 1, 0, 1, $height)
+	GUISetState(@SW_SHOW, $gui_panel_nav)
+EndFunc
+
+
+;~ Start bar at the bottom: progress of the current run and start/pause button
+Func CreateStartBar()
+	Local $width = $GUI_WIDTH - $GUI_SIDEBAR_WIDTH
+	$gui_panel_bottom = ThemedPanel($GUI_SIDEBAR_WIDTH, $GUI_HEIGHT - $GUI_BOTTOMBAR_HEIGHT, $width, $GUI_BOTTOMBAR_HEIGHT, $THEME_BG_BAR, $gui_botshub)
+	ThemeLine(0, 0, $width, 1)
+	ThemeProgressCreate(16, 19, $width - 176, 6)
+	$gui_startbutton = FlatButton('Start', $width - 144, 9, 128, 26)
+	GUICtrlSetFont($gui_startbutton, 9, $FW_SEMIBOLD, $GUI_FONTNORMAL, $THEME_FONT)
+	ThemeSetButtonColors($gui_startbutton, $THEME_ACCENT, $THEME_ON_ACCENT)
 	GUICtrlSetOnEvent($gui_startbutton, 'GuiStartButtonHandler')
-	GUICtrlSetOnEvent($gui_combo_farmchoice, 'GuiMainButtonHandler')
-	GUICtrlSetOnEvent($gui_combo_configchoice, 'GuiMainButtonHandler')
-	GUICtrlSetOnEvent($gui_icon_saveconfig, 'GuiMainButtonHandler')
+	GUISetState(@SW_SHOW, $gui_panel_bottom)
+EndFunc
 
-	; === Main tab ===
-	$gui_tabs_parent = GUICtrlCreateTab(10, 10, 630, 480)
-	$gui_tab_main = GUICtrlCreateTabItem('Main')
-	_GUICtrlTab_SetBkColor($gui_botshub, $gui_tabs_parent, $COLOR_SILVER)
-	GUICtrlSetOnEvent($gui_tabs_parent, 'GuiTabHandler')
 
-	$gui_console = _GUICtrlRichEdit_Create($gui_botshub, '', 20, 210, 300, 235, BitOR($ES_MULTILINE, $ES_READONLY, $WS_VSCROLL))
+;~ Selected bot: name, details, variants, tabs, presets
+Func CreateBotHeader()
+	GUISwitch($gui_botshub)
+	$gui_label_botname = GUICtrlCreateLabel('Choose a bot', $GUI_CONTENT_X, 52, $GUI_CONTENT_RIGHT - $GUI_CONTENT_X, 26)
+	GUICtrlSetFont($gui_label_botname, 13, $FW_SEMIBOLD, $GUI_FONTNORMAL, $THEME_FONT)
+	GUICtrlSetColor($gui_label_botname, $THEME_TEXT_STRONG)
+	$gui_label_botmeta = GUICtrlCreateLabel('Pick a bot from the list on the left', $GUI_CONTENT_X, 80, $GUI_CONTENT_RIGHT - $GUI_CONTENT_X, 16)
+	GUICtrlSetColor($gui_label_botmeta, $THEME_TEXT_MUTED)
+
+	For $i = 0 To $GUI_VARIANT_PILL_COUNT - 1
+		$gui_variant_pills[$i] = FlatButton('', $GUI_CONTENT_X, 104, 60, 20)
+		GUICtrlSetOnEvent($gui_variant_pills[$i], 'GuiVariantHandler')
+		GUICtrlSetState($gui_variant_pills[$i], $GUI_HIDE)
+	Next
+
+	Local $x = $GUI_CONTENT_X - 10
+	For $page = 0 To UBound($GUI_PAGE_NAMES) - 1
+		Local $width = ThemeMeasureText($GUI_PAGE_NAMES[$page], 9, $FW_SEMIBOLD) + 22
+		$gui_tab_labels[$page] = GUICtrlCreateLabel($GUI_PAGE_NAMES[$page], $x, $GUI_TABS_Y, $width, 26, BitOR($SS_CENTER, $SS_CENTERIMAGE))
+		GUICtrlSetFont($gui_tab_labels[$page], 9, $FW_SEMIBOLD, $GUI_FONTNORMAL, $THEME_FONT)
+		GUICtrlSetCursor($gui_tab_labels[$page], 0)
+		GUICtrlSetOnEvent($gui_tab_labels[$page], 'GuiTabHandler')
+		$gui_tab_positions[$page][0] = $x
+		$gui_tab_positions[$page][1] = $width
+		$x += $width
+	Next
+	$gui_tab_underline = ThemeLine($GUI_CONTENT_X - 10, $GUI_TABS_Y + 26, 40, 2, $THEME_ACCENT)
+	ThemeLine($GUI_SIDEBAR_WIDTH, $GUI_TABS_Y + 28, $GUI_WIDTH - $GUI_SIDEBAR_WIDTH, 1)
+
+	$gui_combo_presets = ThemedCombo('', 616, $GUI_TABS_Y + 1, 140, 22, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
+	GUICtrlSetOnEvent($gui_combo_presets, 'GuiPresetsHandler')
+	ThemedTip($gui_combo_presets, 'Copy a saved preset into this bot''s options, or save its options as a new preset')
+	$gui_button_resetoptions = FlatButton('Reset', 762, $GUI_TABS_Y + 1, 78, 22)
+	GUICtrlSetOnEvent($gui_button_resetoptions, 'GuiResetOptionsHandler')
+	ThemedTip($gui_button_resetoptions, 'Replace this bot''s options with the Default Farm Configuration')
+EndFunc
+
+
+;~ Main tab: statistics and console
+Func CreateMainPage()
+	$gui_console = _GUICtrlRichEdit_Create($gui_pages[$GUI_PAGE_MAIN], '', 16, 181, 276, 255, BitOR($ES_MULTILINE, $ES_READONLY, $WS_VSCROLL))
 	_GUICtrlRichEdit_SetCharColor($gui_console, $COLOR_WHITE)
-	_GUICtrlRichEdit_SetBkColor($gui_console, $COLOR_BLACK)
+	_GUICtrlRichEdit_SetBkColor($gui_console, ThemeBGR($THEME_BG_CONSOLE))
+	ThemeDarkControl($gui_console)
 	SetConsole($gui_console)
 
 	; === Run Infos ===
-	$gui_group_runinfos = GUICtrlCreateGroup('Informations', 21, 39, 300, 165)
-	$gui_label_runs_text = GUICtrlCreateLabel('Runs:', 31, 64, 65, 16)
-	$gui_label_runs_value = GUICtrlCreateLabel('0', 110, 64, 50, 16, $SS_RIGHT)
-	$gui_label_successes_text = GUICtrlCreateLabel('Successes:', 31, 84, 65, 16)
-	$gui_label_successes_value = GUICtrlCreateLabel('0', 110, 84, 50, 16, $SS_RIGHT)
-	$gui_label_failures_text = GUICtrlCreateLabel('Failures:', 31, 104, 65, 16)
-	$gui_label_failures_value = GUICtrlCreateLabel('0', 110, 104, 50, 16, $SS_RIGHT)
-	$gui_label_successratio_text = GUICtrlCreateLabel('Success Ratio:', 31, 124, 85, 16)
-	$gui_label_successratio_value = GUICtrlCreateLabel('0', 110, 124, 50, 16, $SS_RIGHT)
-	$gui_label_time_text = GUICtrlCreateLabel('Time:', 31, 144, 45, 16)
-	$gui_label_time_value = GUICtrlCreateLabel('0', 90, 144, 70, 16, $SS_RIGHT)
-	$gui_label_timeperrun_text = GUICtrlCreateLabel('Time per run:', 31, 164, 65, 16)
-	$gui_label_timeperrun_value = GUICtrlCreateLabel('0', 110, 164, 50, 16, $SS_RIGHT)
+	$gui_group_runinfos = ThemedGroup('Informations', 16, 10, 276, 165)
+	$gui_label_runs_text = GUICtrlCreateLabel('Runs:', 26, 35, 76, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_runs_value = GUICtrlCreateLabel('0', 100, 35, 40, 16, $SS_RIGHT)
+	$gui_label_successes_text = GUICtrlCreateLabel('Successes:', 26, 55, 76, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_successes_value = GUICtrlCreateLabel('0', 100, 55, 40, 16, $SS_RIGHT)
+	$gui_label_failures_text = GUICtrlCreateLabel('Failures:', 26, 75, 76, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_failures_value = GUICtrlCreateLabel('0', 100, 75, 40, 16, $SS_RIGHT)
+	$gui_label_successratio_text = GUICtrlCreateLabel('Success Ratio:', 26, 95, 76, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_successratio_value = GUICtrlCreateLabel('0', 100, 95, 40, 16, $SS_RIGHT)
+	$gui_label_time_text = GUICtrlCreateLabel('Time:', 26, 115, 76, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_time_value = GUICtrlCreateLabel('0', 100, 115, 40, 16, $SS_RIGHT)
+	$gui_label_timeperrun_text = GUICtrlCreateLabel('Time per run:', 26, 135, 76, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_timeperrun_value = GUICtrlCreateLabel('0', 100, 135, 40, 16, $SS_RIGHT)
 
-	$gui_label_experience_text = GUICtrlCreateLabel('Experience:', 180, 64, 65, 16)
-	$gui_label_experience_value = GUICtrlCreateLabel('0', 260, 64, 50, 16, $SS_RIGHT)
-	$gui_label_chests_text = GUICtrlCreateLabel('Chests:', 180, 84, 65, 16)
-	$gui_label_chests_value = GUICtrlCreateLabel('0', 260, 84, 50, 16, $SS_RIGHT)
-	$gui_label_gold_text = GUICtrlCreateLabel('Gold:', 180, 104, 65, 16)
-	$gui_label_gold_value = GUICtrlCreateLabel('0', 260, 104, 50, 16, $SS_RIGHT)
-	$gui_label_golditems_text = GUICtrlCreateLabel('Gold Items:', 180, 124, 65, 16)
-	$gui_label_golditems_value = GUICtrlCreateLabel('0', 260, 124, 50, 16, $SS_RIGHT)
-	$gui_label_ectos_text = GUICtrlCreateLabel('Ectos:', 180, 144, 65, 16)
-	$gui_label_ectos_value = GUICtrlCreateLabel('0', 260, 144, 50, 16, $SS_RIGHT)
-	$gui_label_obsidianshards_text = GUICtrlCreateLabel('Obsidian Shards:', 180, 164, 85, 16)
-	$gui_label_obsidianshards_value = GUICtrlCreateLabel('0', 260, 164, 50, 16, $SS_RIGHT)
-	$gui_label_sharedlootalert = GUICtrlCreateLabel('', 31, 184, 280, 16)
-	GUICtrlSetColor($gui_label_sharedlootalert, $CLR_RED)
+	$gui_label_experience_text = GUICtrlCreateLabel('Experience:', 152, 35, 86, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_experience_value = GUICtrlCreateLabel('0', 236, 35, 46, 16, $SS_RIGHT)
+	$gui_label_chests_text = GUICtrlCreateLabel('Chests:', 152, 55, 86, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_chests_value = GUICtrlCreateLabel('0', 236, 55, 46, 16, $SS_RIGHT)
+	$gui_label_gold_text = GUICtrlCreateLabel('Gold:', 152, 75, 86, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_gold_value = GUICtrlCreateLabel('0', 236, 75, 46, 16, $SS_RIGHT)
+	$gui_label_golditems_text = GUICtrlCreateLabel('Gold Items:', 152, 95, 86, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_golditems_value = GUICtrlCreateLabel('0', 236, 95, 46, 16, $SS_RIGHT)
+	$gui_label_ectos_text = GUICtrlCreateLabel('Ectos:', 152, 115, 86, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_ectos_value = GUICtrlCreateLabel('0', 236, 115, 46, 16, $SS_RIGHT)
+	$gui_label_obsidianshards_text = GUICtrlCreateLabel('Obsidian Shards:', 152, 135, 86, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_obsidianshards_value = GUICtrlCreateLabel('0', 236, 135, 46, 16, $SS_RIGHT)
+	$gui_label_sharedlootalert = GUICtrlCreateLabel('', 26, 155, 256, 16)
+	GUICtrlSetColor($gui_label_sharedlootalert, $THEME_DANGER_TEXT)
 	GUICtrlSetFont($gui_label_sharedlootalert, 8.5, 800)
 	GUICtrlSetState($gui_label_sharedlootalert, $GUI_HIDE)
-	GUICtrlCreateGroup('', -99, -99, 1, 1)
 
 	; === Items Looted ===
-	$gui_group_itemslooted = GUICtrlCreateGroup('Items collected', 330, 39, 295, 310)
-	$gui_label_lockpicks_text = GUICtrlCreateLabel('Lockpicks:', 341, 64, 140, 16)
-	$gui_label_lockpicks_value = GUICtrlCreateLabel('0', 425, 64, 60, 16, $SS_RIGHT)
-	$gui_label_margonitegemstone_text = GUICtrlCreateLabel('Margonite Gemstones:', 341, 84, 140, 16)
-	$gui_label_margonitegemstone_value = GUICtrlCreateLabel('0', 425, 84, 60, 16, $SS_RIGHT)
-	$gui_label_stygiangemstone_text = GUICtrlCreateLabel('Stygian Gemstones:', 341, 104, 140, 16)
-	$gui_label_stygiangemstone_value = GUICtrlCreateLabel('0', 425, 104, 60, 16, $SS_RIGHT)
-	$gui_label_titangemstone_text = GUICtrlCreateLabel('Titan Gemstones:', 341, 124, 140, 16)
-	$gui_label_titangemstone_value = GUICtrlCreateLabel('0', 425, 124, 60, 16, $SS_RIGHT)
-	$gui_label_tormentgemstone_text = GUICtrlCreateLabel('Torment Gemstones:', 341, 144, 140, 16)
-	$gui_label_tormentgemstone_value = GUICtrlCreateLabel('0', 425, 144, 60, 16, $SS_RIGHT)
-	$gui_label_glacialstones_text = GUICtrlCreateLabel('Glacial Stones:', 341, 164, 140, 16)
-	$gui_label_glacialstones_value = GUICtrlCreateLabel('0', 425, 164, 60, 16, $SS_RIGHT)
-	$gui_label_destroyercores_text = GUICtrlCreateLabel('Destroyer Cores:', 341, 184, 140, 16)
-	$gui_label_destroyercores_value = GUICtrlCreateLabel('0', 425, 184, 60, 16, $SS_RIGHT)
-	$gui_label_diessachalices_text = GUICtrlCreateLabel('Diessa Chalices:', 341, 204, 140, 16)
-	$gui_label_diessachalices_value = GUICtrlCreateLabel('0', 425, 204, 60, 16, $SS_RIGHT)
-	$gui_label_rinrelics_text = GUICtrlCreateLabel('Rin Relics:', 341, 224, 140, 16)
-	$gui_label_rinrelics_value = GUICtrlCreateLabel('0', 425, 224, 60, 16, $SS_RIGHT)
-	$gui_label_warsupplies_text = GUICtrlCreateLabel('War Supplies:', 341, 244, 140, 16)
-	$gui_label_warsupplies_value = GUICtrlCreateLabel('0', 425, 244, 60, 16, $SS_RIGHT)
-	$gui_label_ministerialcommendations_text = GUICtrlCreateLabel('Ministerial Commendations:', 341, 264, 140, 16)
-	$gui_label_ministerialcommendations_value = GUICtrlCreateLabel('0', 425, 264, 60, 16, $SS_RIGHT)
-	$gui_label_jadebracelets_text = GUICtrlCreateLabel('Jade Bracelets:', 341, 284, 140, 16)
-	$gui_label_jadebracelets_value = GUICtrlCreateLabel('0', 425, 284, 60, 16, $SS_RIGHT)
-	$gui_label_jadeiteshards_text = GUICtrlCreateLabel('Jadeite Shards:', 341, 304, 140, 16)
-	$gui_label_jadeiteshards_value = GUICtrlCreateLabel('0', 425, 304, 60, 16, $SS_RIGHT)
-	$gui_label_lockpicksbroken_text = GUICtrlCreateLabel('Lockpicks broken:', 341, 324, 140, 16)
-	$gui_label_lockpicksbroken_value = GUICtrlCreateLabel('0', 425, 324, 60, 16, $SS_RIGHT)
+	$gui_group_itemslooted = ThemedGroup('Items collected', 300, 10, 330, 310)
+	$gui_label_lockpicks_text = GUICtrlCreateLabel('Lockpicks:', 310, 35, 118, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_lockpicks_value = GUICtrlCreateLabel('0', 428, 35, 36, 16, $SS_RIGHT)
+	$gui_label_margonitegemstone_text = GUICtrlCreateLabel('Margonite Gemstones:', 310, 55, 118, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_margonitegemstone_value = GUICtrlCreateLabel('0', 428, 55, 36, 16, $SS_RIGHT)
+	$gui_label_stygiangemstone_text = GUICtrlCreateLabel('Stygian Gemstones:', 310, 75, 118, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_stygiangemstone_value = GUICtrlCreateLabel('0', 428, 75, 36, 16, $SS_RIGHT)
+	$gui_label_titangemstone_text = GUICtrlCreateLabel('Titan Gemstones:', 310, 95, 118, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_titangemstone_value = GUICtrlCreateLabel('0', 428, 95, 36, 16, $SS_RIGHT)
+	$gui_label_tormentgemstone_text = GUICtrlCreateLabel('Torment Gemstones:', 310, 115, 118, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_tormentgemstone_value = GUICtrlCreateLabel('0', 428, 115, 36, 16, $SS_RIGHT)
+	$gui_label_glacialstones_text = GUICtrlCreateLabel('Glacial Stones:', 310, 135, 118, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_glacialstones_value = GUICtrlCreateLabel('0', 428, 135, 36, 16, $SS_RIGHT)
+	$gui_label_destroyercores_text = GUICtrlCreateLabel('Destroyer Cores:', 310, 155, 118, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_destroyercores_value = GUICtrlCreateLabel('0', 428, 155, 36, 16, $SS_RIGHT)
+	$gui_label_diessachalices_text = GUICtrlCreateLabel('Diessa Chalices:', 310, 175, 118, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_diessachalices_value = GUICtrlCreateLabel('0', 428, 175, 36, 16, $SS_RIGHT)
+	$gui_label_rinrelics_text = GUICtrlCreateLabel('Rin Relics:', 310, 195, 118, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_rinrelics_value = GUICtrlCreateLabel('0', 428, 195, 36, 16, $SS_RIGHT)
+	$gui_label_warsupplies_text = GUICtrlCreateLabel('War Supplies:', 310, 215, 118, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_warsupplies_value = GUICtrlCreateLabel('0', 428, 215, 36, 16, $SS_RIGHT)
+	$gui_label_ministerialcommendations_text = GUICtrlCreateLabel('Min. Commendations:', 310, 235, 118, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_ministerialcommendations_value = GUICtrlCreateLabel('0', 428, 235, 36, 16, $SS_RIGHT)
+	$gui_label_jadebracelets_text = GUICtrlCreateLabel('Jade Bracelets:', 310, 255, 118, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_jadebracelets_value = GUICtrlCreateLabel('0', 428, 255, 36, 16, $SS_RIGHT)
+	$gui_label_jadeiteshards_text = GUICtrlCreateLabel('Jadeite Shards:', 310, 275, 118, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_jadeiteshards_value = GUICtrlCreateLabel('0', 428, 275, 36, 16, $SS_RIGHT)
+	$gui_label_lockpicksbroken_text = GUICtrlCreateLabel('Lockpicks broken:', 310, 295, 118, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_lockpicksbroken_value = GUICtrlCreateLabel('0', 428, 295, 36, 16, $SS_RIGHT)
 
-	$gui_label_chunksofdrakeflesh_text = GUICtrlCreateLabel('Drake Flesh Chunks:', 495, 64, 140, 16)
-	$gui_label_chunksofdrakeflesh_value = GUICtrlCreateLabel('0', 558, 64, 60, 16, $SS_RIGHT)
-	$gui_label_skalefins_text = GUICtrlCreateLabel('Skale Fins:', 495, 84, 140, 16)
-	$gui_label_skalefins_value = GUICtrlCreateLabel('0', 558, 84, 60, 16, $SS_RIGHT)
-	$gui_label_wintersdaygifts_text = GUICtrlCreateLabel('Wintersday Gifts:', 495, 104, 140, 16)
-	$gui_label_wintersdaygifts_value = GUICtrlCreateLabel('0', 558, 104, 60, 16, $SS_RIGHT)
-	$gui_label_birthdaycupcakes_text = GUICtrlCreateLabel('Birthday Cupcakes:', 495, 124, 140, 16)
-	$gui_label_birthdaycupcakes_value = GUICtrlCreateLabel('0', 558, 124, 60, 16, $SS_RIGHT)
-	$gui_label_trickortreats_text = GUICtrlCreateLabel('Trick or Treat Bags:', 495, 144, 140, 16)
-	$gui_label_trickortreats_value = GUICtrlCreateLabel('0', 558, 144, 60, 16, $SS_RIGHT)
-	$gui_label_pumpkinpieslices_text = GUICtrlCreateLabel('Slices of Pumpkin Pie:', 495, 164, 140, 16)
-	$gui_label_pumpkinpieslices_value = GUICtrlCreateLabel('0', 558, 164, 60, 16, $SS_RIGHT)
-	$gui_label_goldeneggs_text = GUICtrlCreateLabel('Golden Eggs:', 495, 184, 140, 16)
-	$gui_label_goldeneggs_value = GUICtrlCreateLabel('0', 558, 184, 60, 16, $SS_RIGHT)
-	$gui_label_honeycombs_text = GUICtrlCreateLabel('Honey Combs:', 495, 204, 140, 16)
-	$gui_label_honeycombs_value = GUICtrlCreateLabel('0', 558, 204, 60, 16, $SS_RIGHT)
-	$gui_label_fruitcakes_text = GUICtrlCreateLabel('Fruit Cakes:', 495, 224, 140, 16)
-	$gui_label_fruitcakes_value = GUICtrlCreateLabel('0', 558, 224, 60, 16, $SS_RIGHT)
-	$gui_label_sugarybluedrinks_text = GUICtrlCreateLabel('Sugary Blue Drinks:', 495, 244, 140, 16)
-	$gui_label_sugarybluedrinks_value = GUICtrlCreateLabel('0', 558, 244, 60, 16, $SS_RIGHT)
-	$gui_label_chocolatebunnies_text = GUICtrlCreateLabel('Chocolate Bunnies:', 495, 264, 140, 16)
-	$gui_label_chocolatebunnies_value = GUICtrlCreateLabel('0', 558, 264, 60, 16, $SS_RIGHT)
-	$gui_label_deliciouscakes_text = GUICtrlCreateLabel('Delicious Cakes:', 495, 284, 140, 16)
-	$gui_label_deliciouscakes_value = GUICtrlCreateLabel('0', 558, 284, 60, 16, $SS_RIGHT)
-	$gui_label_amberchunks_text = GUICtrlCreateLabel('Amber Chunks:', 495, 304, 140, 16)
-	$gui_label_amberchunks_value = GUICtrlCreateLabel('0', 558, 304, 60, 16, $SS_RIGHT)
-	$gui_label_greenitems_text = GUICtrlCreateLabel('Green items:', 495, 324, 140, 16)
-	$gui_label_greenitems_value = GUICtrlCreateLabel('0', 558, 324, 60, 16, $SS_RIGHT)
-	GUICtrlCreateGroup('', -99, -99, 1, 1)
+	$gui_label_chunksofdrakeflesh_text = GUICtrlCreateLabel('Drake Flesh Chunks:', 474, 35, 112, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_chunksofdrakeflesh_value = GUICtrlCreateLabel('0', 586, 35, 36, 16, $SS_RIGHT)
+	$gui_label_skalefins_text = GUICtrlCreateLabel('Skale Fins:', 474, 55, 112, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_skalefins_value = GUICtrlCreateLabel('0', 586, 55, 36, 16, $SS_RIGHT)
+	$gui_label_wintersdaygifts_text = GUICtrlCreateLabel('Wintersday Gifts:', 474, 75, 112, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_wintersdaygifts_value = GUICtrlCreateLabel('0', 586, 75, 36, 16, $SS_RIGHT)
+	$gui_label_birthdaycupcakes_text = GUICtrlCreateLabel('Birthday Cupcakes:', 474, 95, 112, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_birthdaycupcakes_value = GUICtrlCreateLabel('0', 586, 95, 36, 16, $SS_RIGHT)
+	$gui_label_trickortreats_text = GUICtrlCreateLabel('Trick or Treat Bags:', 474, 115, 112, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_trickortreats_value = GUICtrlCreateLabel('0', 586, 115, 36, 16, $SS_RIGHT)
+	$gui_label_pumpkinpieslices_text = GUICtrlCreateLabel('Slices of Pumpkin Pie:', 474, 135, 112, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_pumpkinpieslices_value = GUICtrlCreateLabel('0', 586, 135, 36, 16, $SS_RIGHT)
+	$gui_label_goldeneggs_text = GUICtrlCreateLabel('Golden Eggs:', 474, 155, 112, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_goldeneggs_value = GUICtrlCreateLabel('0', 586, 155, 36, 16, $SS_RIGHT)
+	$gui_label_honeycombs_text = GUICtrlCreateLabel('Honey Combs:', 474, 175, 112, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_honeycombs_value = GUICtrlCreateLabel('0', 586, 175, 36, 16, $SS_RIGHT)
+	$gui_label_fruitcakes_text = GUICtrlCreateLabel('Fruit Cakes:', 474, 195, 112, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_fruitcakes_value = GUICtrlCreateLabel('0', 586, 195, 36, 16, $SS_RIGHT)
+	$gui_label_sugarybluedrinks_text = GUICtrlCreateLabel('Sugary Blue Drinks:', 474, 215, 112, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_sugarybluedrinks_value = GUICtrlCreateLabel('0', 586, 215, 36, 16, $SS_RIGHT)
+	$gui_label_chocolatebunnies_text = GUICtrlCreateLabel('Chocolate Bunnies:', 474, 235, 112, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_chocolatebunnies_value = GUICtrlCreateLabel('0', 586, 235, 36, 16, $SS_RIGHT)
+	$gui_label_deliciouscakes_text = GUICtrlCreateLabel('Delicious Cakes:', 474, 255, 112, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_deliciouscakes_value = GUICtrlCreateLabel('0', 586, 255, 36, 16, $SS_RIGHT)
+	$gui_label_amberchunks_text = GUICtrlCreateLabel('Amber Chunks:', 474, 275, 112, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_amberchunks_value = GUICtrlCreateLabel('0', 586, 275, 36, 16, $SS_RIGHT)
+	$gui_label_greenitems_text = GUICtrlCreateLabel('Green items:', 474, 295, 112, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_greenitems_value = GUICtrlCreateLabel('0', 586, 295, 36, 16, $SS_RIGHT)
 
 	; === Titles ===
-	$gui_group_titles = GUICtrlCreateGroup('Titles', 330, 355, 295, 111)
-	$gui_label_asuratitle_text = GUICtrlCreateLabel('Asura:', 341, 380, 60, 16)
-	$gui_label_asuratitle_value = GUICtrlCreateLabel('0', 425, 380, 60, 16, $SS_RIGHT)
-	$gui_label_deldrimortitle_text = GUICtrlCreateLabel('Deldrimor:', 341, 400, 60, 16)
-	$gui_label_deldrimortitle_value = GUICtrlCreateLabel('0', 425, 400, 60, 16, $SS_RIGHT)
-	$gui_label_norntitle_text = GUICtrlCreateLabel('Norn:', 341, 420, 60, 16)
-	$gui_label_norntitle_value = GUICtrlCreateLabel('0', 425, 420, 60, 16, $SS_RIGHT)
-	$gui_label_vanguardtitle_text = GUICtrlCreateLabel('Vanguard:', 341, 440, 60, 16)
-	$gui_label_vanguardtitle_value = GUICtrlCreateLabel('0', 425, 440, 60, 16, $SS_RIGHT)
+	$gui_group_titles = ThemedGroup('Titles', 300, 326, 330, 111)
+	$gui_label_asuratitle_text = GUICtrlCreateLabel('Asura:', 310, 351, 118, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_asuratitle_value = GUICtrlCreateLabel('0', 428, 351, 36, 16, $SS_RIGHT)
+	$gui_label_deldrimortitle_text = GUICtrlCreateLabel('Deldrimor:', 310, 371, 118, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_deldrimortitle_value = GUICtrlCreateLabel('0', 428, 371, 36, 16, $SS_RIGHT)
+	$gui_label_norntitle_text = GUICtrlCreateLabel('Norn:', 310, 391, 118, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_norntitle_value = GUICtrlCreateLabel('0', 428, 391, 36, 16, $SS_RIGHT)
+	$gui_label_vanguardtitle_text = GUICtrlCreateLabel('Vanguard:', 310, 411, 118, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_vanguardtitle_value = GUICtrlCreateLabel('0', 428, 411, 36, 16, $SS_RIGHT)
 
-	$gui_label_kurzicktitle_text = GUICtrlCreateLabel('Kurzick:', 495, 380, 60, 16)
-	$gui_label_kurzicktitle_value = GUICtrlCreateLabel('0', 558, 380, 60, 16, $SS_RIGHT)
-	$gui_label_luxontitle_text = GUICtrlCreateLabel('Luxon:', 495, 400, 60, 16)
-	$gui_label_luxontitle_value = GUICtrlCreateLabel('0', 558, 400, 60, 16, $SS_RIGHT)
-	$gui_label_lightbringertitle_text = GUICtrlCreateLabel('Lightbringer:', 495, 420, 60, 16)
-	$gui_label_lightbringertitle_value = GUICtrlCreateLabel('0', 558, 420, 60, 16, $SS_RIGHT)
-	$gui_label_sunspeartitle_text = GUICtrlCreateLabel('Sunspear:', 495, 440, 60, 16)
-	$gui_label_sunspeartitle_value = GUICtrlCreateLabel('0', 558, 440, 60, 16, $SS_RIGHT)
-	GUICtrlCreateGroup('', -99, -99, 1, 1)
-	GUICtrlCreateTabItem('')
+	$gui_label_kurzicktitle_text = GUICtrlCreateLabel('Kurzick:', 474, 351, 112, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_kurzicktitle_value = GUICtrlCreateLabel('0', 586, 351, 36, 16, $SS_RIGHT)
+	$gui_label_luxontitle_text = GUICtrlCreateLabel('Luxon:', 474, 371, 112, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_luxontitle_value = GUICtrlCreateLabel('0', 586, 371, 36, 16, $SS_RIGHT)
+	$gui_label_lightbringertitle_text = GUICtrlCreateLabel('Lightbringer:', 474, 391, 112, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_lightbringertitle_value = GUICtrlCreateLabel('0', 586, 391, 36, 16, $SS_RIGHT)
+	$gui_label_sunspeartitle_text = GUICtrlCreateLabel('Sunspear:', 474, 411, 112, 16, $SS_LEFTNOWORDWRAP)
+	$gui_label_sunspeartitle_value = GUICtrlCreateLabel('0', 586, 411, 36, 16, $SS_RIGHT)
+EndFunc
 
-	; === Options tab ===
-	$gui_tab_runoptions = GUICtrlCreateTabItem('Options')
-	_GUICtrlTab_SetBkColor($gui_botshub, $gui_tabs_parent, $COLOR_SILVER)
-	$gui_group_runoptions = GUICtrlCreateGroup('Run options', 21, 39, 295, 155)
-	$gui_checkbox_loopruns = GUICtrlCreateCheckbox('Loop Runs', 31, 60)
-	$gui_checkbox_hardmode = GUICtrlCreateCheckbox('Hard Mode', 31, 85)
-	$gui_label_weaponslot = GUICtrlCreateLabel('Use weapon slot for farm:', 31, 114)
-	$gui_combo_weaponslot = GUICtrlCreateCombo('0', 180, 110, 30, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
+
+;~ Options tab
+Func CreateOptionsPage()
+	$gui_group_runoptions = ThemedGroup('Run options', 16, 10, 295, 155)
+	$gui_checkbox_loopruns = ThemedCheckbox('Loop Runs', 26, 31)
+	$gui_checkbox_hardmode = ThemedCheckbox('Hard Mode', 26, 56)
+	$gui_label_weaponslot = GUICtrlCreateLabel('Use weapon slot for farm:', 26, 85)
+	$gui_combo_weaponslot = ThemedCombo('0', 175, 81, 30, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
 	GUICtrlSetData($gui_combo_weaponslot, $AVAILABLE_WEAPON_SLOTS, '0')
-	$gui_label_bagscount = GUICtrlCreateLabel('Use bags:', 31, 139)
-	$gui_combo_bagscount = GUICtrlCreateCombo('5', 180, 135, 30, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
+	$gui_label_bagscount = GUICtrlCreateLabel('Use bags:', 26, 110)
+	$gui_combo_bagscount = ThemedCombo('5', 175, 106, 30, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
 	GUICtrlSetData($gui_combo_bagscount, $AVAILABLE_BAG_COUNTS, '5')
-	$gui_label_traveldistrict = GUICtrlCreateLabel('Travel district:', 31, 164)
-	$gui_combo_districtchoice = GUICtrlCreateCombo('Default', 180, 160, 95, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
+	$gui_label_traveldistrict = GUICtrlCreateLabel('Travel district:', 26, 135)
+	$gui_combo_districtchoice = ThemedCombo('Default', 175, 131, 95, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
 	GUICtrlSetData($gui_combo_districtchoice, $AVAILABLE_DISTRICTS, 'Default')
 
-	$gui_checkbox_emergencytravel = GUICtrlCreateCheckbox('Emergency Travel', 180, 60)
-	GUICtrlSetState($gui_checkbox_emergencytravel, $GUI_DISABLE)
-	GUICtrlCreateGroup('', -99, -99, 1, 1)
+	$gui_checkbox_emergencytravel = ThemedCheckbox('Emergency Travel', 175, 31)
+	ThemeSetEnabled($gui_checkbox_emergencytravel, False)
 
-	$gui_group_itemoptions = GUICtrlCreateGroup('Inventory management options', 21, 205, 295, 235)
-	$gui_checkbox_sortitems = GUICtrlCreateCheckbox('Sort items', 31, 225)
-	$gui_checkbox_salvageintocomponents = GUICtrlCreateCheckbox('Salvage into components', 31, 255)
-	GUICtrlSetState($gui_checkbox_salvageintocomponents, $GUI_DISABLE)
-	$gui_checkbox_farmmaterialsmidrun = GUICtrlCreateCheckbox('Salvage during run', 31, 285)
-	$gui_label_salvagekits = GUICtrlCreateLabel('Salvage kits:', 31, 318)
-	$gui_combo_salvagekits = GUICtrlCreateCombo('12', 100, 315, 40, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
+	$gui_group_itemoptions = ThemedGroup('Inventory management options', 16, 176, 295, 235)
+	$gui_checkbox_sortitems = ThemedCheckbox('Sort items', 26, 196)
+	$gui_checkbox_salvageintocomponents = ThemedCheckbox('Salvage into components', 26, 226)
+	ThemeSetEnabled($gui_checkbox_salvageintocomponents, False)
+	$gui_checkbox_farmmaterialsmidrun = ThemedCheckbox('Salvage during run', 26, 256)
+	$gui_label_salvagekits = GUICtrlCreateLabel('Salvage kits:', 26, 289)
+	$gui_combo_salvagekits = ThemedCombo('12', 95, 286, 40, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
 	GUICtrlSetData($gui_combo_salvagekits, $KIT_AMOUNT_CHOICE, '12')
-	GUICtrlSetState($gui_label_salvagekits, $GUI_DISABLE)
+	ThemeSetEnabled($gui_label_salvagekits, False)
 	GUICtrlSetState($gui_combo_salvagekits, $GUI_DISABLE)
-	$gui_label_identificationkits = GUICtrlCreateLabel('Identification kits:', 160, 318)
-	$gui_combo_identificationkits = GUICtrlCreateCombo('4', 250, 315, 40, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
+	$gui_label_identificationkits = GUICtrlCreateLabel('Identification kits:', 150, 289, 96, 16)
+	$gui_combo_identificationkits = ThemedCombo('4', 250, 286, 40, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
 	GUICtrlSetData($gui_combo_identificationkits, $KIT_AMOUNT_CHOICE, '4')
-	GUICtrlSetState($gui_label_identificationkits, $GUI_DISABLE)
+	ThemeSetEnabled($gui_label_identificationkits, False)
 	GUICtrlSetState($gui_combo_identificationkits, $GUI_DISABLE)
-	$gui_checkbox_usescrolls = GUICtrlCreateCheckbox('Use scrolls to enter elite zones', 31, 345)
-	$gui_checkbox_collectdata = GUICtrlCreateCheckbox('Collect data into database', 31, 375)
-	GUICtrlCreateGroup('', -99, -99, 1, 1)
+	$gui_checkbox_usescrolls = ThemedCheckbox('Use scrolls to enter elite zones', 26, 316)
+	$gui_checkbox_collectdata = ThemedCheckbox('Collect data into database', 26, 346)
 
-	$gui_group_factionoptions = GUICtrlCreateGroup('Faction options', 330, 39, 295, 155)
-	$gui_radiobutton_donatepoints = GUICtrlCreateRadio('Donate Kurzick/Luxon points to alliance', 350, 70)
-	$gui_radiobutton_buyfactionresources = GUICtrlCreateRadio('Buy Amber Chunks/Jadeite Shards', 350, 110)
-	$gui_radiobutton_buyfactionscrolls = GUICtrlCreateRadio('Buy Urgoz''s Warren/The Deep Passage scrolls', 350, 150)
+	$gui_group_factionoptions = ThemedGroup('Faction options', 325, 10, 295, 155)
+	$gui_radiobutton_donatepoints = ThemedRadio('Donate Kurzick/Luxon points to alliance', 345, 41)
+	$gui_radiobutton_buyfactionresources = ThemedRadio('Buy Amber Chunks/Jadeite Shards', 345, 81)
+	$gui_radiobutton_buyfactionscrolls = ThemedRadio('Buy Urgoz''s Warren/The Deep Passage scrolls', 345, 121)
 	GUICtrlSetState($gui_radiobutton_donatepoints, $GUI_CHECKED)
-	GUICtrlCreateGroup('', -99, -99, 1, 1)
 
-	$gui_group_otheroptions = GUICtrlCreateGroup('Other options', 330, 205, 295, 260)
-	$gui_checkbox_useconsumables = GUICtrlCreateCheckbox('Use optional consumables', 355, 228)
-	$gui_checkbox_useconsets = GUICtrlCreateCheckbox('Use consets', 355, 258)
-	$gui_checkbox_uselegionnaire = GUICtrlCreateCheckbox('Use Legionnaire summon', 355, 288)
-	$gui_button_openstorage = GUICtrlCreateButton('Open Storage', 351, 310, 252, 25)
-	GUICtrlSetBkColor($gui_button_openstorage, $COLOR_LIGHTBLUE)
-	$gui_checkbox_gooffline = GUICtrlCreateCheckbox('Go offline when bot starts', 355, 345)
-	$gui_checkbox_flashwhisper = GUICtrlCreateCheckbox('Flash taskbar on whisper', 355, 375)
-	$gui_renderbutton = GUICtrlCreateButton('Rendering enabled', 351, 405, 252, 25)
-	GUICtrlSetBkColor($gui_renderbutton, $COLOR_YELLOW)
+	$gui_group_otheroptions = ThemedGroup('Other options', 325, 176, 295, 252)
+	$gui_checkbox_useconsumables = ThemedCheckbox('Use optional consumables', 350, 196)
+	$gui_checkbox_useconsets = ThemedCheckbox('Use consets', 350, 223)
+	$gui_checkbox_uselegionnaire = ThemedCheckbox('Use Legionnaire summon', 350, 250)
+	$gui_button_openstorage = FlatButton('Open Storage', 346, 276, 252, 24)
+	$gui_checkbox_gooffline = ThemedCheckbox('Go offline when bot starts', 350, 306)
+	$gui_checkbox_flashwhisper = ThemedCheckbox('Flash taskbar on whisper', 350, 333)
+	$gui_renderbutton = FlatButton('Rendering enabled', 346, 360, 252, 24)
 
-	GUICtrlSetTip($gui_checkbox_farmmaterialsmidrun, 'Salvage items during runs to save space. Bot will take some salvage kits in inventory for that.')
-	GUICtrlSetTip($gui_checkbox_useconsumables, 'If bot uses consumables (cake, pie, speed boosts, etc), it will do it automatically.')
-	GUICtrlSetTip($gui_checkbox_useconsets, 'If bot can use consets, it will do it automatically.')
-	GUICtrlSetTip($gui_checkbox_uselegionnaire, 'If enabled, farms that support summoning stones will summon the Legionnaire via the Legionnaire Summoning Crystal.')
-	GUICtrlSetTip($gui_button_openstorage, 'Open Xunlai storage window. Works remotely - view only from explorable areas.')
-	GUICtrlSetTip($gui_checkbox_gooffline, 'Set your status to offline in the friends list when the bot starts.')
-	GUICtrlSetTip($gui_checkbox_flashwhisper, 'Flash the GW taskbar button when an incoming whisper is received while the window is not focused.')
-	GUICtrlSetTip($gui_checkbox_usescrolls, 'Automatically uses scrolls required to enter elite zones (UW, FoW, Urgoz, Deep)')
-	GUICtrlSetTip($gui_checkbox_sortitems, 'Sorts items in inventory to optimize space before loot management.')
-	GUICtrlSetTip($gui_checkbox_collectdata, 'Collects data into SQLite database. Requires SQLite to be installed and configured. Keep unticked if unsure.')
+	ThemedTip($gui_checkbox_farmmaterialsmidrun, 'Salvage items during runs to save space. Bot will take some salvage kits in inventory for that.')
+	ThemedTip($gui_checkbox_useconsumables, 'If bot uses consumables (cake, pie, speed boosts, etc), it will do it automatically.')
+	ThemedTip($gui_checkbox_useconsets, 'If bot can use consets, it will do it automatically.')
+	ThemedTip($gui_checkbox_uselegionnaire, 'If enabled, farms that support summoning stones will summon the Legionnaire via the Legionnaire Summoning Crystal.')
+	ThemedTip($gui_button_openstorage, 'Open Xunlai storage window. Works remotely - view only from explorable areas.')
+	ThemedTip($gui_checkbox_gooffline, 'Set your status to offline in the friends list when the bot starts.')
+	ThemedTip($gui_checkbox_flashwhisper, 'Flash the GW taskbar button when an incoming whisper is received while the window is not focused.')
+	ThemedTip($gui_checkbox_usescrolls, 'Automatically uses scrolls required to enter elite zones (UW, FoW, Urgoz, Deep)')
+	ThemedTip($gui_checkbox_sortitems, 'Sorts items in inventory to optimize space before loot management.')
+	ThemedTip($gui_checkbox_collectdata, 'Collects data into SQLite database. Requires SQLite to be installed and configured. Keep unticked if unsure.')
 	Local $factionPointsUsageTooltip = 'Option on how to spend faction points earned in Kurzick/Luxon farms'
-	GUICtrlSetTip($gui_radiobutton_donatepoints, $factionPointsUsageTooltip)
-	GUICtrlSetTip($gui_radiobutton_buyfactionresources, $factionPointsUsageTooltip)
-	GUICtrlSetTip($gui_radiobutton_buyfactionscrolls, $factionPointsUsageTooltip)
+	ThemedTip($gui_radiobutton_donatepoints, $factionPointsUsageTooltip)
+	ThemedTip($gui_radiobutton_buyfactionresources, $factionPointsUsageTooltip)
+	ThemedTip($gui_radiobutton_buyfactionscrolls, $factionPointsUsageTooltip)
 	Local $weaponSlotTooltip = 'Choose a weapon slot to use - 0 means it will use the current weapon slot'
-	GUICtrlSetTip($gui_label_weaponslot, $weaponSlotTooltip)
-	GUICtrlSetTip($gui_combo_weaponslot, $weaponSlotTooltip)
-	GUICtrlSetTip($gui_renderbutton, 'Disabling rendering can reduce power consumption')
+	ThemedTip($gui_label_weaponslot, $weaponSlotTooltip)
+	ThemedTip($gui_combo_weaponslot, $weaponSlotTooltip)
+	ThemedTip($gui_renderbutton, 'Disabling rendering can reduce power consumption')
 
 	GUICtrlSetOnEvent($gui_checkbox_loopruns, 'GuiOptionsHandler')
 	GUICtrlSetOnEvent($gui_checkbox_hardmode, 'GuiOptionsHandler')
@@ -413,71 +552,70 @@ Func CreateBotsHubGUI()
 	Local $manualModeTooltip = 'Manual Mode. Allows running a command with' & @CRLF _
 							& 'any arguments on the fly by writing it in below field.' & @CRLF _
 							& 'Syntax: fun(arg1, arg2, arg3, [...])'
-	$gui_input_manualmode = GUICtrlCreateInput('', 355, 445, 156, 20)
-	$gui_button_manualmode = GUICtrlCreateButton('Run', 530, 445, 75, 20)
-	GUICtrlSetTip($gui_label_manualmode, $manualModeTooltip)
-	GUICtrlSetTip($gui_input_manualmode, $manualModeTooltip)
-	GUICtrlSetTip($gui_button_manualmode, $manualModeTooltip)
-	GUICtrlSetBkColor($gui_button_manualmode, $COLOR_LIGHTBLUE)
+	$gui_input_manualmode = ThemedInput('', 346, 394, 170, 22)
+	$gui_button_manualmode = FlatButton('Run', 523, 394, 75, 22)
+	ThemedTip($gui_label_manualmode, $manualModeTooltip)
+	ThemedTip($gui_input_manualmode, $manualModeTooltip)
+	ThemedTip($gui_button_manualmode, $manualModeTooltip)
+	ThemeSetButtonColors($gui_button_manualmode, $THEME_ACCENT, $THEME_ON_ACCENT)
 	GUICtrlSetOnEvent($gui_button_manualmode, 'GuiOptionsHandler')
-	GUICtrlCreateGroup('', -99, -99, 1, 1)
-	GUICtrlCreateTabItem('')
+EndFunc
 
-	; === Team tab ===
-	$gui_tab_teamoptions = GUICtrlCreateTabItem('Team')
-	_GUICtrlTab_SetBkColor($gui_botshub, $gui_tabs_parent, $COLOR_SILVER)
-	$gui_group_teamoptions = GUICtrlCreateGroup('Team options', 21, 39, 604, 401)
+
+;~ Team tab
+Func CreateTeamPage()
+	$gui_group_teamoptions = ThemedGroup('Team options', 16, 10, 604, 401)
 	$gui_teamlabel = GUICtrlCreateLabel( _
 		'Warning: enabling team setup overrides all bots team setup. Make sure your heroes have:' & @CRLF & _
 		'- correct build' & @CRLF & _
 		'- correct order' & @CRLF & _
 		'- correct behaviour (passive/aggressive)' & @CRLF & _
-		'If party size is 4 or 6, last heroes just will not be added to party.', 40, 70)
-	$gui_checkbox_automaticteamsetup = GUICtrlCreateCheckbox('Setup team automatically using team options section', 31, 140)
-	$gui_teammemberlabel = GUICtrlCreateLabel('Team member', 147, 170, 100, 20)
-	$gui_teammemberbuildlabel = GUICtrlCreateLabel('Team member build', 445, 170, 100, 20)
-	$gui_checkbox_load_build_all = GUICtrlCreateCheckbox('Load all builds:', 254, 167)
+		'If party size is 4 or 6, last heroes just will not be added to party.', 35, 41)
+	$gui_checkbox_automaticteamsetup = ThemedCheckbox('Setup team automatically using team options section', 26, 111)
+	$gui_teammemberlabel = GUICtrlCreateLabel('Team member', 142, 141, 100, 20)
+	$gui_teammemberbuildlabel = GUICtrlCreateLabel('Team member build', 440, 141, 100, 20)
+	$gui_checkbox_load_build_all = ThemedCheckbox('Load all builds:', 249, 138)
 
 	; Player build setup
-	$gui_label_player = GUICtrlCreateLabel('Player', 125, 197, 114, 20, BitOR($SS_CENTER, $SS_CENTERIMAGE))
-	$gui_checkbox_load_build_player = GUICtrlCreateCheckbox('Load Player Build:', 254, 197)
-	$gui_input_build_player = GUICtrlCreateInput('', 375, 197, 236, 20)
-	GUICtrlSetBkColor($gui_label_player, 0xFFFFFF)
+	$gui_label_player = GUICtrlCreateLabel('Player', 120, 168, 114, 20, BitOR($SS_CENTER, $SS_CENTERIMAGE))
+	$gui_checkbox_load_build_player = ThemedCheckbox('Load Player Build:', 249, 168)
+	$gui_input_build_player = ThemedInput('', 370, 168, 236, 20)
+	GUICtrlSetBkColor($gui_label_player, $THEME_BG_FIELD)
 	; Hero 1 setup
-	$gui_label_hero_1 = GUICtrlCreateLabel('Selected Hero 1:', 31, 230, 100, 20)
-	$gui_combo_hero_1 = GUICtrlCreateCombo('Master of Whispers', 125, 227, 114, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
-	$gui_checkbox_load_build_hero_1 = GUICtrlCreateCheckbox('Load Hero 1 Build:', 254, 227)
-	$gui_input_build_hero_1 = GUICtrlCreateInput('OAljUwGopSUBHVyBoBVVbh4B1YA', 375, 227, 236, 20)
+	$gui_label_hero_1 = GUICtrlCreateLabel('Selected Hero 1:', 26, 201, 100, 20)
+	$gui_combo_hero_1 = ThemedCombo('Master of Whispers', 120, 198, 114, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
+	$gui_checkbox_load_build_hero_1 = ThemedCheckbox('Load Hero 1 Build:', 249, 198)
+	$gui_input_build_hero_1 = ThemedInput('OAljUwGopSUBHVyBoBVVbh4B1YA', 370, 198, 236, 20)
 	; Hero 2 setup
-	$gui_label_hero_2 = GUICtrlCreateLabel('Selected Hero 2:', 31, 260, 100, 20)
-	$gui_combo_hero_2 = GUICtrlCreateCombo('Livia', 125, 257, 114, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
-	$gui_checkbox_load_build_hero_2 = GUICtrlCreateCheckbox('Load Hero 2 Build:', 254, 257)
-	$gui_input_build_hero_2 = GUICtrlCreateInput('OAhjQoGYIP3hhWVVaO5EeDzxJ', 375, 257, 236, 20)
+	$gui_label_hero_2 = GUICtrlCreateLabel('Selected Hero 2:', 26, 231, 100, 20)
+	$gui_combo_hero_2 = ThemedCombo('Livia', 120, 228, 114, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
+	$gui_checkbox_load_build_hero_2 = ThemedCheckbox('Load Hero 2 Build:', 249, 228)
+	$gui_input_build_hero_2 = ThemedInput('OAhjQoGYIP3hhWVVaO5EeDzxJ', 370, 228, 236, 20)
 	; Hero 3 setup
-	$gui_label_hero_3 = GUICtrlCreateLabel('Selected Hero 3:', 31, 290, 100, 20)
-	$gui_combo_hero_3 = GUICtrlCreateCombo('Gwen', 125, 287, 114, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
-	$gui_checkbox_load_build_hero_3 = GUICtrlCreateCheckbox('Load Hero 3 Build:', 254, 287)
-	$gui_input_build_hero_3 = GUICtrlCreateInput('OQNEAqwD2ycC0AmupXOIDQEQj', 375, 287, 236, 20)
+	$gui_label_hero_3 = GUICtrlCreateLabel('Selected Hero 3:', 26, 261, 100, 20)
+	$gui_combo_hero_3 = ThemedCombo('Gwen', 120, 258, 114, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
+	$gui_checkbox_load_build_hero_3 = ThemedCheckbox('Load Hero 3 Build:', 249, 258)
+	$gui_input_build_hero_3 = ThemedInput('OQNEAqwD2ycC0AmupXOIDQEQj', 370, 258, 236, 20)
 	; Hero 4 setup
-	$gui_label_hero_4 = GUICtrlCreateLabel('Selected Hero 4:', 31, 320, 100, 20)
-	$gui_combo_hero_4 = GUICtrlCreateCombo('Olias', 125, 317, 114, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
-	$gui_checkbox_load_build_hero_4 = GUICtrlCreateCheckbox('Load Hero 4 Build:', 254, 317)
-	$gui_input_build_hero_4 = GUICtrlCreateInput('OAhjUwGYoSUBHVoBbhVVWbTODTA', 375, 317, 236, 20)
+	$gui_label_hero_4 = GUICtrlCreateLabel('Selected Hero 4:', 26, 291, 100, 20)
+	$gui_combo_hero_4 = ThemedCombo('Olias', 120, 288, 114, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
+	$gui_checkbox_load_build_hero_4 = ThemedCheckbox('Load Hero 4 Build:', 249, 288)
+	$gui_input_build_hero_4 = ThemedInput('OAhjUwGYoSUBHVoBbhVVWbTODTA', 370, 288, 236, 20)
 	; Hero 5 setup
-	$gui_label_hero_5 = GUICtrlCreateLabel('Selected Hero 5:', 31, 350, 100, 20)
-	$gui_combo_hero_5 = GUICtrlCreateCombo('Norgu', 125, 347, 114, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
-	$gui_checkbox_load_build_hero_5 = GUICtrlCreateCheckbox('Load Hero 5 Build:', 254, 347)
-	$gui_input_build_hero_5 = GUICtrlCreateInput('OQNEAqwD2ycCwpmupXOIDcBQj', 375, 347, 236, 20)
+	$gui_label_hero_5 = GUICtrlCreateLabel('Selected Hero 5:', 26, 321, 100, 20)
+	$gui_combo_hero_5 = ThemedCombo('Norgu', 120, 318, 114, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
+	$gui_checkbox_load_build_hero_5 = ThemedCheckbox('Load Hero 5 Build:', 249, 318)
+	$gui_input_build_hero_5 = ThemedInput('OQNEAqwD2ycCwpmupXOIDcBQj', 370, 318, 236, 20)
 	; Hero 6 setup
-	$gui_label_hero_6 = GUICtrlCreateLabel('Selected Hero 6:', 31, 380, 100, 20)
-	$gui_combo_hero_6 = GUICtrlCreateCombo('Xandra', 125, 377, 114, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
-	$gui_checkbox_load_build_hero_6 = GUICtrlCreateCheckbox('Load Hero 6 Build:', 254, 377)
-	$gui_input_build_hero_6 = GUICtrlCreateInput('OACiAyk8gNtePuwJ00ZOPLYA', 375, 377, 236, 20)
+	$gui_label_hero_6 = GUICtrlCreateLabel('Selected Hero 6:', 26, 351, 100, 20)
+	$gui_combo_hero_6 = ThemedCombo('Xandra', 120, 348, 114, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
+	$gui_checkbox_load_build_hero_6 = ThemedCheckbox('Load Hero 6 Build:', 249, 348)
+	$gui_input_build_hero_6 = ThemedInput('OACiAyk8gNtePuwJ00ZOPLYA', 370, 348, 236, 20)
 	; Hero 7 setup
-	$gui_label_hero_7 = GUICtrlCreateLabel('Selected Hero 7:', 31, 410, 100, 20)
-	$gui_combo_hero_7 = GUICtrlCreateCombo('Razah', 125, 407, 114, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
-	$gui_checkbox_load_build_hero_7 = GUICtrlCreateCheckbox('Load Hero 7 Build:', 254, 407)
-	$gui_input_build_hero_7 = GUICtrlCreateInput('OQNEAqwD2ycCaCmupXOIDMEQj', 375, 407, 236, 20)
+	$gui_label_hero_7 = GUICtrlCreateLabel('Selected Hero 7:', 26, 381, 100, 20)
+	$gui_combo_hero_7 = ThemedCombo('Razah', 120, 378, 114, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
+	$gui_checkbox_load_build_hero_7 = ThemedCheckbox('Load Hero 7 Build:', 249, 378)
+	$gui_input_build_hero_7 = ThemedInput('OQNEAqwD2ycCaCmupXOIDMEQj', 370, 378, 236, 20)
 
 	GUICtrlSetData($gui_combo_hero_1, $AVAILABLE_HEROES, 'Master of Whispers')
 	GUICtrlSetData($gui_combo_hero_2, $AVAILABLE_HEROES, 'Livia')
@@ -512,51 +650,54 @@ Func CreateBotsHubGUI()
 	GUICtrlSetOnEvent($gui_input_build_hero_5, 'GuiTeamTabButtonHandler')
 	GUICtrlSetOnEvent($gui_input_build_hero_6, 'GuiTeamTabButtonHandler')
 	GUICtrlSetOnEvent($gui_input_build_hero_7, 'GuiTeamTabButtonHandler')
-	GUICtrlCreateGroup('', -99, -99, 1, 1)
-	GUICtrlCreateTabItem('')
+EndFunc
 
-	; === Inventory tab ===
-	$gui_tab_lootoptions = GUICtrlCreateTabItem('Inventory')
-	$gui_treeview_lootoptions = GUICtrlCreateTreeView(80, 45, 545, 400, BitOR($TVS_HASLINES, $TVS_LINESATROOT, $TVS_HASBUTTONS, $TVS_CHECKBOXES, $TVS_FULLROWSELECT))
+
+;~ Inventory tab
+Func CreateInventoryPage()
+	$gui_treeview_lootoptions = ThemedTreeView(75, 16, 545, 400, BitOR($TVS_HASLINES, $TVS_LINESATROOT, $TVS_HASBUTTONS, $TVS_CHECKBOXES, $TVS_FULLROWSELECT))
 	BuildTreeViewFromCache($gui_treeview_lootoptions)
 
-	$gui_expandlootoptionsbutton = GUICtrlCreateButton('Expand all', 21, 124, 55, 21)
-	$gui_reducelootoptionsbutton = GUICtrlCreateButton('Reduce all', 21, 154, 55, 21)
-	$gui_loadlootoptionsbutton = GUICtrlCreateButton('Load', 21, 184, 55, 21)
-	$gui_savelootoptionsbutton = GUICtrlCreateButton('Save', 21, 214, 55, 21)
-	$gui_label_lootoptionswarning = GUICtrlCreateLabel('Click apply to confirm your changes', 21, 244, 55, 84, $SS_CENTER)
-	$gui_applylootoptionsbutton = GUICtrlCreateButton(@LF & 'Apply' & @LF & 'changes', 21, 304, 55, 63, $BS_MULTILINE)
-	GUICtrlSetBkColor($gui_applylootoptionsbutton, $COLOR_YELLOW)
+	$gui_expandlootoptionsbutton = FlatButton('Expand all', 16, 95, 55, 21)
+	$gui_reducelootoptionsbutton = FlatButton('Reduce all', 16, 125, 55, 21)
+	$gui_loadlootoptionsbutton = FlatButton('Load', 16, 155, 55, 21)
+	$gui_savelootoptionsbutton = FlatButton('Save', 16, 185, 55, 21)
+	$gui_label_lootoptionswarning = GUICtrlCreateLabel('Click apply to confirm your changes', 16, 215, 55, 84, $SS_CENTER)
+	GUICtrlSetColor($gui_label_lootoptionswarning, $THEME_TEXT_MUTED)
+	$gui_applylootoptionsbutton = FlatButton(@LF & 'Apply' & @LF & 'changes', 16, 275, 55, 63, $SS_CENTER)
+	ThemeSetButtonColors($gui_applylootoptionsbutton, $THEME_ACCENT, $THEME_ON_ACCENT)
 
 	GUICtrlSetOnEvent($gui_expandlootoptionsbutton, 'GuiLootTabButtonHandler')
 	GUICtrlSetOnEvent($gui_reducelootoptionsbutton, 'GuiLootTabButtonHandler')
 	GUICtrlSetOnEvent($gui_loadlootoptionsbutton, 'GuiLootTabButtonHandler')
 	GUICtrlSetOnEvent($gui_savelootoptionsbutton, 'GuiLootTabButtonHandler')
 	GUICtrlSetOnEvent($gui_applylootoptionsbutton, 'GuiLootTabButtonHandler')
-	GUICtrlCreateTabItem('')
-
-	; === Infos tab ===
-	$gui_tab_farminfos = GUICtrlCreateTabItem('Farm infos')
-	_GUICtrlTab_SetBkColor($gui_botshub, $gui_tabs_parent, $COLOR_SILVER)
-	$gui_label_characterbuilds = GUICtrlCreateLabel('Recommended character builds:', 90, 40)
-	$gui_edit_characterbuilds = GUICtrlCreateEdit('', 35, 60, 270, 105, BitOR($ES_MULTILINE, $ES_READONLY, $WS_VSCROLL), $WS_EX_TOOLWINDOW)
-	$gui_label_heroesbuilds = GUICtrlCreateLabel('Recommended Heroes builds:', 400, 40)
-	$gui_edit_heroesbuilds = GUICtrlCreateEdit('', 340, 60, 270, 105, BitOR($ES_MULTILINE, $ES_READONLY, $WS_VSCROLL), $WS_EX_TOOLWINDOW)
-	$gui_label_farminformations = GUICtrlCreateLabel('Farm informations:', 30, 170, 575, 450)
-	GUICtrlCreateTabItem('')
-
-	GUIRegisterMsg($WM_COMMAND, 'WM_COMMAND_Handler')
-	GUIRegisterMsg($WM_NOTIFY, 'WM_NOTIFY_Handler')
 EndFunc
 
 
-;~ Change the color of a tab
-Func _GUICtrlTab_SetBkColor($gui, $parentTab, $color)
-	Local $tabPosition = ControlGetPos($gui, '', $parentTab)
-	Local $tabRectangle = _GUICtrlTab_GetItemRect($parentTab, -1)
-	GUICtrlCreateLabel('', $tabPosition[0]+2, $tabPosition[1]+$tabRectangle[3]+4, $tabPosition[2]-6, $tabPosition[3]-$tabRectangle[3]-7)
-	GUICtrlSetBkColor(-1, $color)
-	GUICtrlSetState(-1, $GUI_DISABLE)
+;~ Bot info tab
+Func CreateInfoPage()
+	$gui_label_characterbuilds = GUICtrlCreateLabel('Recommended character builds:', 85, 11)
+	GUICtrlSetColor($gui_label_characterbuilds, $THEME_TEXT_MUTED)
+	$gui_edit_characterbuilds = ThemedEdit('', 30, 31, 270, 105, BitOR($ES_MULTILINE, $ES_READONLY, $WS_VSCROLL), $WS_EX_TOOLWINDOW)
+	$gui_label_heroesbuilds = GUICtrlCreateLabel('Recommended Heroes builds:', 395, 11)
+	GUICtrlSetColor($gui_label_heroesbuilds, $THEME_TEXT_MUTED)
+	$gui_edit_heroesbuilds = ThemedEdit('', 335, 31, 270, 105, BitOR($ES_MULTILINE, $ES_READONLY, $WS_VSCROLL), $WS_EX_TOOLWINDOW)
+	$gui_label_farminformations = GUICtrlCreateLabel('Farm informations:', 25, 151, 575, 280)
+EndFunc
+
+
+;~ Show a tab page
+Func SelectPage($page)
+	$gui_current_page = $page
+	For $i = 0 To UBound($gui_pages) - 1
+		ThemeSetTextColor($gui_tab_labels[$i], $i == $page ? $THEME_TEXT_STRONG : $THEME_TEXT_MUTED)
+		If $i <> $page Then GUISetState(@SW_HIDE, $gui_pages[$i])
+	Next
+	GUISetState(@SW_SHOW, $gui_pages[$page])
+	GUICtrlSetPos($gui_tab_underline, $gui_tab_positions[$page][0], $GUI_TABS_Y + 26, $gui_tab_positions[$page][1], 2)
+	; GUISetState makes the page the current window: the main window must stay current (BotsHubMain shows it without a handle)
+	GUISwitch($gui_botshub)
 EndFunc
 
 
@@ -572,13 +713,8 @@ Func WM_COMMAND_Handler($windowHandle, $messageCode, $packedParameters, $control
 				ScanAndUpdateGameClients()
 				RefreshCharactersComboBox()
 			EndIf
-		Case $gui_combo_farmchoice
-			Switch $notificationCode
-				Case $CBN_EDITCHANGE
-					_GUICtrlComboBox_AutoComplete($gui_combo_farmchoice)
-					$farm_name = GUICtrlRead($gui_combo_farmchoice)
-					UpdateFarmDescription(GUICtrlRead($gui_combo_farmchoice))
-			EndSwitch
+		Case $gui_input_search
+			If $notificationCode = $EN_CHANGE Then GUICtrlSendToDummy($gui_dummy_search)
 	EndSwitch
 	Return $GUI_RUNDEFMSG
 EndFunc
@@ -589,6 +725,27 @@ Func WM_NOTIFY_Handler($windowHandle, $messageCode, $unusedParam, $paramNotifySt
 	Local $notificationHeader = DllStructCreate('hwnd sourceHandle;int controlID;int notificationCode', $paramNotifyStruct)
 	Local $sourceHandle = DllStructGetData($notificationHeader, 'sourceHandle')
 	Local $notificationCode = DllStructGetData($notificationHeader, 'notificationCode')
+
+	If $sourceHandle = GUICtrlGetHandle($gui_tree_nav) Then
+		Switch $notificationCode
+			Case $TVN_SELCHANGEDW, $TVN_SELCHANGEDA
+				If $nav_rebuilding Then Return $GUI_RUNDEFMSG
+				Local $selection = DllStructCreate($tagNMTREEVIEW, $paramNotifyStruct)
+				$nav_pending_item = DllStructGetData($selection, 'NewhItem')
+				; Action is TVC_BYMOUSE (1) when the item was clicked
+				$nav_pending_by_mouse = DllStructGetData($selection, 'Action') == 1
+				GUICtrlSendToDummy($gui_dummy_navselect)
+			Case $TVN_ITEMEXPANDEDW, $TVN_ITEMEXPANDEDA
+				; Remember which categories are open, so rebuilding the list keeps them open
+				If $nav_rebuilding Or GUICtrlRead($gui_input_search) <> '' Then Return $GUI_RUNDEFMSG
+				Local $expansion = DllStructCreate($tagNMTREEVIEW, $paramNotifyStruct)
+				Local $itemKey = String(DllStructGetData($expansion, 'NewhItem'))
+				If MapExists($nav_items, $itemKey) And StringLeft($nav_items[$itemKey], 2) == 'C:' Then
+					$nav_expanded[StringTrimLeft($nav_items[$itemKey], 2)] = BitAND(DllStructGetData($expansion, 'Action'), $TVE_EXPAND) <> 0
+				EndIf
+		EndSwitch
+		Return $GUI_RUNDEFMSG
+	EndIf
 
 	If $sourceHandle = GUICtrlGetHandle($gui_treeview_lootoptions) Then
 		Switch $notificationCode
@@ -658,19 +815,9 @@ EndFunc
 
 ;~ Function handling tab changes
 Func GuiTabHandler()
-	Switch @GUI_CtrlId
-		Case $gui_tabs_parent
-			Switch GUICtrlRead($gui_tabs_parent)
-				Case 0
-					ControlEnable($gui_botshub, '', $gui_console)
-					ControlShow($gui_botshub, '', $gui_console)
-				Case Else
-					ControlDisable($gui_botshub, '', $gui_console)
-					ControlHide($gui_botshub, '', $gui_console)
-			EndSwitch
-		Case Else
-			MsgBox(0, 'Error', 'This button is not coded yet.')
-	EndSwitch
+	For $page = 0 To UBound($gui_tab_labels) - 1
+		If @GUI_CtrlId == $gui_tab_labels[$page] Then Return SelectPage($page)
+	Next
 EndFunc
 
 
@@ -679,33 +826,10 @@ Func GuiMainButtonHandler()
 	Switch @GUI_CtrlId
 		Case $gui_combo_characterchoice
 			$character_name = GUICtrlRead($gui_combo_characterchoice)
-		Case $gui_combo_farmchoice
-			Local $selectedFarm = GUICtrlRead($gui_combo_farmchoice)
-			If $selectedFarm == $RECENT_FARMS_SEPARATOR Then Return
-			$farm_name = $selectedFarm
-			UpdateFarmDescription($farm_name)
-		Case $gui_combo_configchoice
-			Local $filePath = @ScriptDir & '/conf/farm/' & GUICtrlRead($gui_combo_configchoice) & '.json'
-			LoadRunConfiguration($filePath)
-			ApplyConfigToGUI()
-			; If run config contains a link to loot config, we need to reload loot as well
-			; We could compare old/new value or loot_configuration to see if this is worth it
-			LoadDefaultLootConfiguration()
-			BuildTreeViewFromCache($gui_treeview_lootoptions)
-		Case $gui_icon_saveconfig
-			GUICtrlSetState($gui_icon_saveconfig, $GUI_DISABLE)
-			Local $filePath = FileSaveDialog('', @ScriptDir & '\conf\farm', '(*.json)')
-			If @error <> 0 Then
-				Warn('Failed to write JSON configuration.')
-			Else
-				Local $configurationName = SaveRunConfiguration($filePath)
-				FillConfigurationCombo($configurationName)
-			EndIf
-			GUICtrlSetState($gui_icon_saveconfig, $GUI_ENABLE)
 		Case $GUI_EVENT_CLOSE
 			; restore rendering in case it was disabled
 			EnableRendering()
-			SaveTeamOptionsToRunConfiguration()
+			SaveCurrentBotOptions()
 			Exit
 		Case Else
 			MsgBox(0, 'Error', 'This button is not coded yet.')
@@ -715,26 +839,28 @@ EndFunc
 
 ;~ Function handling start button
 Func GuiStartButtonHandler()
+	If Not ThemeIsEnabled($gui_startbutton) Then Return
 	Switch $runtime_status
 		Case 'UNINITIALIZED'
 			$character_name = GUICtrlRead($gui_combo_characterchoice)
 			If (Authentification($character_name) <> $SUCCESS) Then Return
 			$runtime_status = 'INITIALIZED'
 			GUICtrlSetData($gui_startbutton, 'Pause')
-			GUICtrlSetBkColor($gui_startbutton, $COLOR_LIGHTCORAL)
+			ThemeSetButtonColors($gui_startbutton, $THEME_DANGER_BG, $THEME_DANGER_TEXT)
 			$runtime_status = 'RUNNING'
 		Case 'INITIALIZED'
 			$runtime_status = 'RUNNING'
 		Case 'RUNNING'
-			GUICtrlSetData($gui_startbutton, 'Will pause after this run')
-			GUICtrlSetState($gui_startbutton, $GUI_DISABLE)
-			GUICtrlSetBkColor($gui_startbutton, $COLOR_LIGHTYELLOW)
+			; The button stays clickable but does nothing until the run ends (see WILL_PAUSE)
+			GUICtrlSetData($gui_startbutton, 'Pausing after run')
+			ThemeSetButtonColors($gui_startbutton, $THEME_WARNING_BG, $THEME_WARNING_TEXT)
 			$runtime_status = 'WILL_PAUSE'
 		Case 'WILL_PAUSE'
-			MsgBox(0, 'Error', 'You should not be able to press Pause when bot is already pausing.')
+			; Already pausing after the current run
+			Return
 		Case 'PAUSED'
 			GUICtrlSetData($gui_startbutton, 'Pause')
-			GUICtrlSetBkColor($gui_startbutton, $COLOR_LIGHTCORAL)
+			ThemeSetButtonColors($gui_startbutton, $THEME_DANGER_BG, $THEME_DANGER_TEXT)
 			$runtime_status = 'RUNNING'
 		Case Else
 			MsgBox(0, 'Error', 'Unknown status <' & $runtime_status & '>')
@@ -799,11 +925,16 @@ Func GuiOptionsHandler()
 			ToggleRendering()
 		Case $gui_button_openstorage
 			OpenXunlaiWindow()
+			Return
 		Case $gui_button_manualmode
 			DynamicExecution(GUICtrlRead($gui_input_manualmode))
+			Return
 		Case Else
 			MsgBox(0, 'Error', 'This button is not coded yet.')
+			Return
 	EndSwitch
+	; Every option change is saved right away, for the selected bot only
+	SaveCurrentBotOptions()
 EndFunc
 
 
@@ -917,26 +1048,9 @@ Func GuiTeamTabButtonHandler()
 EndFunc
 
 
-;~ The team tab is the team the next session starts with, so every edit goes straight to the active configuration file
+;~ The team tab is the team the next session of this bot starts with, so every edit goes straight to the bot's options file
 Func SaveTeamOptionsToRunConfiguration()
-	Local $configurationName = GUICtrlRead($gui_combo_configchoice)
-	If $configurationName == '' Then Return
-	Local $filePath = @ScriptDir & '/conf/farm/' & $configurationName & '.json'
-	If Not FileExists($filePath) Then Return
-
-	Local $configFile = FileOpen($filePath, $FO_READ + $FO_UTF8)
-	Local $jsonObject = _JSON_Parse(FileRead($configFile))
-	FileClose($configFile)
-	If Not IsMap($jsonObject) Then Return
-
-	For $key In MapKeys($run_options_cache)
-		If StringLeft($key, 5) <> 'team.' Then ContinueLoop
-		_JSON_addChangeDelete($jsonObject, $key, $run_options_cache[$key])
-	Next
-
-	$configFile = FileOpen($filePath, $FO_OVERWRITE + $FO_UTF8)
-	FileWrite($configFile, _JSON_Generate($jsonObject))
-	FileClose($configFile)
+	SaveCurrentBotOptions()
 EndFunc
 
 
@@ -954,6 +1068,8 @@ Func GuiLootTabButtonHandler()
 			Else
 				LoadLootConfiguration($filePath)
 				BuildTreeViewFromCache($gui_treeview_lootoptions)
+				; The bot remembers which loot configuration it uses
+				SaveCurrentBotOptions()
 			EndIf
 		Case $gui_savelootoptionsbutton
 			Local $jsonObject = BuildJSONFromTreeView($gui_treeview_lootoptions)
@@ -1603,10 +1719,10 @@ EndFunc
 ;~ Refresh rendering button according to current rendering status - should be split from real rendering logic
 Func RefreshRenderingButton()
 	If $rendering_enabled Then
-		GUICtrlSetBkColor($gui_renderbutton, $COLOR_YELLOW)
+		ThemeSetButtonColors($gui_renderbutton, $THEME_WARNING_BG, $THEME_WARNING_TEXT)
 		GUICtrlSetData($gui_renderbutton, 'Rendering enabled')
 	Else
-		GUICtrlSetBkColor($gui_renderbutton, $COLOR_LIGHTGREEN)
+		ThemeSetButtonColors($gui_renderbutton, $THEME_SUCCESS_BG, $THEME_SUCCESS_TEXT)
 		GUICtrlSetData($gui_renderbutton, 'Rendering disabled')
 	EndIf
 EndFunc
@@ -1639,67 +1755,33 @@ EndFunc
 
 ;~ Enable team comboboxes
 Func EnableTeamComboboxes()
-	GUICtrlSetState($gui_checkbox_load_build_all, $GUI_ENABLE)
-	GUICtrlSetState($gui_label_player, $GUI_ENABLE)
-	GUICtrlSetState($gui_combo_hero_1, $GUI_ENABLE)
-	GUICtrlSetState($gui_combo_hero_2, $GUI_ENABLE)
-	GUICtrlSetState($gui_combo_hero_3, $GUI_ENABLE)
-	GUICtrlSetState($gui_combo_hero_4, $GUI_ENABLE)
-	GUICtrlSetState($gui_combo_hero_5, $GUI_ENABLE)
-	GUICtrlSetState($gui_combo_hero_6, $GUI_ENABLE)
-	GUICtrlSetState($gui_combo_hero_7, $GUI_ENABLE)
-
-	GUICtrlSetState($gui_checkbox_load_build_all, $GUI_ENABLE)
-	GUICtrlSetState($gui_checkbox_load_build_player, $GUI_ENABLE)
-	GUICtrlSetState($gui_checkbox_load_build_hero_1, $GUI_ENABLE)
-	GUICtrlSetState($gui_checkbox_load_build_hero_2, $GUI_ENABLE)
-	GUICtrlSetState($gui_checkbox_load_build_hero_3, $GUI_ENABLE)
-	GUICtrlSetState($gui_checkbox_load_build_hero_4, $GUI_ENABLE)
-	GUICtrlSetState($gui_checkbox_load_build_hero_5, $GUI_ENABLE)
-	GUICtrlSetState($gui_checkbox_load_build_hero_6, $GUI_ENABLE)
-	GUICtrlSetState($gui_checkbox_load_build_hero_7, $GUI_ENABLE)
-
-	GUICtrlSetState($gui_input_build_player, GUICtrlRead($gui_checkbox_load_build_player) == $GUI_CHECKED ? $GUI_ENABLE : $GUI_DISABLE)
-	GUICtrlSetState($gui_input_build_hero_1, GUICtrlRead($gui_checkbox_load_build_hero_1) == $GUI_CHECKED ? $GUI_ENABLE : $GUI_DISABLE)
-	GUICtrlSetState($gui_input_build_hero_2, GUICtrlRead($gui_checkbox_load_build_hero_2) == $GUI_CHECKED ? $GUI_ENABLE : $GUI_DISABLE)
-	GUICtrlSetState($gui_input_build_hero_3, GUICtrlRead($gui_checkbox_load_build_hero_3) == $GUI_CHECKED ? $GUI_ENABLE : $GUI_DISABLE)
-	GUICtrlSetState($gui_input_build_hero_4, GUICtrlRead($gui_checkbox_load_build_hero_4) == $GUI_CHECKED ? $GUI_ENABLE : $GUI_DISABLE)
-	GUICtrlSetState($gui_input_build_hero_5, GUICtrlRead($gui_checkbox_load_build_hero_5) == $GUI_CHECKED ? $GUI_ENABLE : $GUI_DISABLE)
-	GUICtrlSetState($gui_input_build_hero_6, GUICtrlRead($gui_checkbox_load_build_hero_6) == $GUI_CHECKED ? $GUI_ENABLE : $GUI_DISABLE)
-	GUICtrlSetState($gui_input_build_hero_7, GUICtrlRead($gui_checkbox_load_build_hero_7) == $GUI_CHECKED ? $GUI_ENABLE : $GUI_DISABLE)
+	SetTeamControlsEnabled(True)
 EndFunc
 
 
 ;~ Disable team comboboxes
 Func DisableTeamComboboxes()
-	GUICtrlSetState($gui_label_player, $GUI_DISABLE)
-	GUICtrlSetState($gui_combo_hero_1, $GUI_DISABLE)
-	GUICtrlSetState($gui_combo_hero_2, $GUI_DISABLE)
-	GUICtrlSetState($gui_combo_hero_3, $GUI_DISABLE)
-	GUICtrlSetState($gui_combo_hero_4, $GUI_DISABLE)
-	GUICtrlSetState($gui_combo_hero_5, $GUI_DISABLE)
-	GUICtrlSetState($gui_combo_hero_6, $GUI_DISABLE)
-	GUICtrlSetState($gui_combo_hero_7, $GUI_DISABLE)
+	SetTeamControlsEnabled(False)
+EndFunc
 
-	GUICtrlSetState($gui_checkbox_load_build_all, $GUI_DISABLE)
-	GUICtrlSetState($gui_checkbox_load_build_player, $GUI_DISABLE)
-	GUICtrlSetState($gui_checkbox_load_build_hero_1, $GUI_DISABLE)
-	GUICtrlSetState($gui_checkbox_load_build_hero_2, $GUI_DISABLE)
-	GUICtrlSetState($gui_checkbox_load_build_hero_3, $GUI_DISABLE)
-	GUICtrlSetState($gui_checkbox_load_build_hero_4, $GUI_DISABLE)
-	GUICtrlSetState($gui_checkbox_load_build_hero_5, $GUI_DISABLE)
-	GUICtrlSetState($gui_checkbox_load_build_hero_6, $GUI_DISABLE)
-	GUICtrlSetState($gui_checkbox_load_build_hero_7, $GUI_DISABLE)
 
-	GUICtrlSetState($gui_checkbox_load_build_all, $GUI_DISABLE)
-	GUICtrlSetState($gui_input_build_player, $GUI_DISABLE)
-	GUICtrlSetState($gui_input_build_hero_1, $GUI_DISABLE)
-	GUICtrlSetState($gui_input_build_hero_2, $GUI_DISABLE)
-	GUICtrlSetState($gui_input_build_hero_3, $GUI_DISABLE)
-	GUICtrlSetState($gui_input_build_hero_4, $GUI_DISABLE)
-	GUICtrlSetState($gui_input_build_hero_5, $GUI_DISABLE)
-	GUICtrlSetState($gui_input_build_hero_6, $GUI_DISABLE)
-	GUICtrlSetState($gui_input_build_hero_7, $GUI_DISABLE)
+;~ Enable or disable the team tab controls. Build inputs are only enabled when their build is loaded.
+Func SetTeamControlsEnabled($enabled)
+	Local $heroCombos[] = [$gui_combo_hero_1, $gui_combo_hero_2, $gui_combo_hero_3, $gui_combo_hero_4, $gui_combo_hero_5, $gui_combo_hero_6, $gui_combo_hero_7]
+	Local $buildCheckboxes[] = [$gui_checkbox_load_build_player, $gui_checkbox_load_build_hero_1, $gui_checkbox_load_build_hero_2, $gui_checkbox_load_build_hero_3, _
+		$gui_checkbox_load_build_hero_4, $gui_checkbox_load_build_hero_5, $gui_checkbox_load_build_hero_6, $gui_checkbox_load_build_hero_7]
+	Local $buildInputs[] = [$gui_input_build_player, $gui_input_build_hero_1, $gui_input_build_hero_2, $gui_input_build_hero_3, _
+		$gui_input_build_hero_4, $gui_input_build_hero_5, $gui_input_build_hero_6, $gui_input_build_hero_7]
+
+	ThemeSetEnabled($gui_label_player, $enabled)
+	ThemeSetEnabled($gui_checkbox_load_build_all, $enabled)
+	For $i = 0 To UBound($heroCombos) - 1
+		ThemeSetEnabled($heroCombos[$i], $enabled)
+	Next
+	For $i = 0 To UBound($buildCheckboxes) - 1
+		ThemeSetEnabled($buildCheckboxes[$i], $enabled)
+		ThemeSetEnabled($buildInputs[$i], $enabled And GUICtrlRead($buildCheckboxes[$i]) == $GUI_CHECKED)
+	Next
 EndFunc
 
 
@@ -1707,18 +1789,28 @@ EndFunc
 Func EnableGUIComboboxes()
 	; Enabling changing account is non trivial
 	;GUICtrlSetState($gui_combo_characterchoice, $GUI_ENABLE)
-	GUICtrlSetState($gui_combo_farmchoice, $GUI_ENABLE)
-	GUICtrlSetState($gui_combo_configchoice, $GUI_ENABLE)
-	EnableTeamComboboxes()
+	SetBotSelectionEnabled(True)
+	UpdateTeamComboboxes($run_options_cache['team.automatic_team_setup'])
 EndFunc
 
 
 ;~ Disable most comboboxes
 Func DisableGUIComboboxes()
 	GUICtrlSetState($gui_combo_characterchoice, $GUI_DISABLE)
-	GUICtrlSetState($gui_combo_farmchoice, $GUI_DISABLE)
-	GUICtrlSetState($gui_combo_configchoice, $GUI_DISABLE)
+	SetBotSelectionEnabled(False)
 	DisableTeamComboboxes()
+EndFunc
+
+
+;~ The bot and its options cannot be changed while it runs
+Func SetBotSelectionEnabled($enabled)
+	ThemeSetEnabled($gui_tree_nav, $enabled)
+	ThemeSetEnabled($gui_input_search, $enabled)
+	ThemeSetEnabled($gui_combo_presets, $enabled)
+	ThemeSetEnabled($gui_button_resetoptions, $enabled)
+	For $i = 0 To $GUI_VARIANT_PILL_COUNT - 1
+		ThemeSetEnabled($gui_variant_pills[$i], $enabled)
+	Next
 EndFunc
 
 
@@ -1731,13 +1823,13 @@ Func UpdateProgressBar($totalDuration = 0)
 	Local $progress = Floor((TimerDiff($run_timer) / $duration) * 100)
 	; capping run progress at 98%
 	If $progress > 98 Then $progress = 98
-	GUICtrlSetData($gui_farmprogress, $progress)
+	ThemeProgressSet($progress)
 EndFunc
 
 
 ;~ Update the progress bar to 100%
 Func CompleteGUIFarmProgress()
-	GUICtrlSetData($gui_farmprogress, 100)
+	ThemeProgressSet(100)
 EndFunc
 
 
@@ -1751,34 +1843,33 @@ Func UpdateSharedLootAlert()
 		GUICtrlSetState($gui_label_sharedlootalert, $GUI_SHOW)
 	EndIf
 	$blinkOn = Not $blinkOn
-	GUICtrlSetColor($gui_label_sharedlootalert, $blinkOn ? $CLR_RED : $CLR_BLACK)
+	ThemeSetTextColor($gui_label_sharedlootalert, $blinkOn ? $THEME_DANGER_TEXT : $THEME_TEXT_MUTED)
 EndFunc
 #EndRegion Handlers
 #EndRegion GUI
 
 
 #Region Configuration
-;~ Fill the choice of configuration
+;~ Fill the presets combo box: saved presets (conf/farm/*.json) plus an entry to save the current options as a preset
 Func FillConfigurationCombo($configuration = 'Default Farm Configuration')
+	#forceref $configuration
 	Local $files = _FileListToArray(@ScriptDir & '/conf/farm/', '*.json', $FLTA_FILES)
-	Local $comboList = ''
+	Local $comboList = '|' & $GUI_PRESETS_PLACEHOLDER
 	If @error == 0 Then
-		For $file In $files
-			Local $fileNameTrimmed = StringTrimRight($file, 5)
-			If $fileNameTrimmed <> '' Then
-				$comboList &= '|'
-				$comboList &= $fileNameTrimmed
-			EndIf
+		For $i = 1 To $files[0]
+			Local $fileNameTrimmed = StringTrimRight($files[$i], 5)
+			If $fileNameTrimmed <> '' Then $comboList &= '|' & $fileNameTrimmed
 		Next
 	EndIf
-	GUICtrlSetData($gui_combo_configchoice, $comboList, $configuration)
+	$comboList &= '|' & $GUI_PRESETS_SAVE
+	GUICtrlSetData($gui_combo_presets, $comboList, $GUI_PRESETS_PLACEHOLDER)
 EndFunc
 
 
 ;~ Read given config from JSON
 Func ApplyConfigToGUI()
 	GUICtrlSetData($gui_combo_characterchoice, $character_name)
-	GUICtrlSetData($gui_combo_farmchoice, BuildFarmComboData(), $farm_name)
+	UpdateBotHeader()
 	UpdateFarmDescription($farm_name)
 
 	GUICtrlSetData($gui_combo_weaponslot, $run_options_cache['run.weapon_slot'])
@@ -1870,6 +1961,15 @@ EndFunc
 
 ;~ Build TreeView from flat map
 Func BuildTreeViewFromCache($guiTreeviewHandle)
+	; Tree items must be created in the window holding the tree (the inventory tab)
+	Local $previousWindow = GUISwitch($gui_pages[$GUI_PAGE_INVENTORY])
+	BuildTreeViewFromCacheInCurrentWindow($guiTreeviewHandle)
+	GUISwitch($previousWindow)
+EndFunc
+
+
+;~ Build TreeView from flat map, in the current window
+Func BuildTreeViewFromCacheInCurrentWindow($guiTreeviewHandle)
 	_GUICtrlTreeView_DeleteAll($guiTreeviewHandle)
 	Local $mapTreeViewIDs[]
 	For $key In MapKeys($inventory_management_cache)
@@ -1981,8 +2081,8 @@ EndFunc
 
 Func EnableStartButton()
 	GUICtrlSetData($gui_startbutton, 'Start')
-	GUICtrlSetState($gui_startbutton, $GUI_ENABLE)
-	GUICtrlSetBkColor($gui_startbutton, $COLOR_LIGHTBLUE)
+	ThemeSetEnabled($gui_startbutton, True)
+	ThemeSetButtonColors($gui_startbutton, $THEME_ACCENT, $THEME_ON_ACCENT)
 EndFunc
 
 
@@ -2146,15 +2246,341 @@ Func IsAnyLootOptionInBranchChecked($startNodePath, $treeViewHandle = $gui_treev
 EndFunc
 
 
-;~ Save the currently selected farm to a file so it can be restored next session,
-;~ and record it in the recent-farms history (shown at the top of the dropdown).
+#EndRegion Dead GUI code but keep because it could come handy
+
+
+#Region Bot list
+;~ (Re)build the bot list: recent farms, then each category with its bots, filtered by the search box
+Func BuildNavigationTree()
+	Local $treeHandle = GUICtrlGetHandle($gui_tree_nav)
+	Local $search = StringStripWS(GUICtrlRead($gui_input_search), $STR_STRIPLEADING + $STR_STRIPTRAILING)
+	; Tree items must be created in the window holding the tree
+	Local $previousWindow = GUISwitch($gui_panel_nav)
+	$nav_rebuilding = True
+	_GUICtrlTreeView_BeginUpdate($treeHandle)
+
+	; Bots were created after their category: deleting in reverse order removes them first
+	For $i = UBound($nav_item_ids) - 1 To 0 Step -1
+		GUICtrlDelete($nav_item_ids[$i])
+	Next
+	ReDim $nav_item_ids[0]
+	Local $emptyItems[], $emptyBots[]
+	$nav_items = $emptyItems
+	$nav_bot_items = $emptyBots
+
+	If $search == '' Then
+		Local $recent = LoadRecentFarms()
+		Local $recentFarms[0]
+		For $i = 0 To UBound($recent) - 1
+			If MapExists($farm_map, $recent[$i]) Then _ArrayAdd($recentFarms, $recent[$i])
+		Next
+		If UBound($recentFarms) > 0 Then
+			Local $recentItem = AddNavigationCategory($RECENT_FARMS_CATEGORY, $THEME_TEXT_MUTED, UBound($recentFarms))
+			For $i = 0 To UBound($recentFarms) - 1
+				AddNavigationItem(CatalogDisplayName($recentFarms[$i]), $recentItem, 'F:' & $recentFarms[$i])
+			Next
+			ExpandNavigationCategory($recentItem, $RECENT_FARMS_CATEGORY, $search)
+		EndIf
+	EndIf
+
+	For $categoryIndex = 0 To UBound($BOT_CATEGORIES) - 1
+		Local $category = $BOT_CATEGORIES[$categoryIndex][0]
+		Local $bots[0]
+		For $botIndex = 0 To UBound($catalog_bot_name) - 1
+			If $catalog_bot_category[$botIndex] == $category And CatalogBotMatches($botIndex, $search) Then _ArrayAdd($bots, $botIndex)
+		Next
+		If UBound($bots) == 0 Then ContinueLoop
+
+		Local $categoryItem = AddNavigationCategory($category, $BOT_CATEGORIES[$categoryIndex][1], UBound($bots))
+		For $i = 0 To UBound($bots) - 1
+			Local $bot = $bots[$i]
+			Local $label = $catalog_bot_name[$bot]
+			If $catalog_bot_count[$bot] > 1 Then $label &= '  (' & $catalog_bot_count[$bot] & ')'
+			Local $botItem = AddNavigationItem($label, $categoryItem, 'B:' & $bot)
+			$nav_bot_items[$bot] = GUICtrlGetHandle($botItem)
+		Next
+		ExpandNavigationCategory($categoryItem, $category, $search)
+	Next
+
+	; Keep the selected bot highlighted
+	If $gui_selected_bot >= 0 And MapExists($nav_bot_items, $gui_selected_bot) Then _GUICtrlTreeView_SelectItem($treeHandle, $nav_bot_items[$gui_selected_bot])
+	_GUICtrlTreeView_EndUpdate($treeHandle)
+	$nav_rebuilding = False
+	GUISwitch($previousWindow)
+EndFunc
+
+
+;~ Add a category to the bot list
+Func AddNavigationCategory($name, $color, $count)
+	Local $item = GUICtrlCreateTreeViewItem($name & '  (' & $count & ')', $gui_tree_nav)
+	GUICtrlSetColor($item, $color)
+	_GUICtrlTreeView_SetBold(GUICtrlGetHandle($gui_tree_nav), GUICtrlGetHandle($item), True)
+	_ArrayAdd($nav_item_ids, $item)
+	$nav_items[String(GUICtrlGetHandle($item))] = 'C:' & $name
+	Return $item
+EndFunc
+
+
+;~ Add a bot (or a recent farm) under a category
+Func AddNavigationItem($text, $parentItem, $target)
+	Local $item = GUICtrlCreateTreeViewItem($text, $parentItem)
+	_ArrayAdd($nav_item_ids, $item)
+	$nav_items[String(GUICtrlGetHandle($item))] = $target
+	Return $item
+EndFunc
+
+
+;~ Open a category when searching or when the user left it open
+Func ExpandNavigationCategory($item, $category, $search)
+	If $search <> '' Or (MapExists($nav_expanded, $category) And $nav_expanded[$category]) Then GUICtrlSetState($item, $GUI_EXPAND)
+EndFunc
+
+
+;~ Bot list events, received through dummy controls
+Func GuiNavigationHandler()
+	Switch @GUI_CtrlId
+		Case $gui_dummy_search
+			BuildNavigationTree()
+		Case $gui_dummy_navselect
+			Local $key = String($nav_pending_item)
+			If Not MapExists($nav_items, $key) Then Return
+			Local $target = $nav_items[$key]
+			Switch StringLeft($target, 2)
+				Case 'B:'
+					SelectBot(Number(StringTrimLeft($target, 2)))
+				Case 'F:'
+					SelectFarm(StringTrimLeft($target, 2))
+				Case 'C:'
+					; Clicking a category opens or closes it (moving through the list with the keyboard does not)
+					If Not $nav_pending_by_mouse Then Return
+					Local $treeHandle = GUICtrlGetHandle($gui_tree_nav)
+					Local $expand = Not _GUICtrlTreeView_GetExpanded($treeHandle, $nav_pending_item)
+					_GUICtrlTreeView_Expand($treeHandle, $nav_pending_item, $expand)
+					If GUICtrlRead($gui_input_search) == '' Then $nav_expanded[StringTrimLeft($target, 2)] = $expand
+			EndSwitch
+	EndSwitch
+EndFunc
+
+
+;~ Select a bot: keep the current variant if it belongs to the bot, else the last variant picked, else its first variant
+Func SelectBot($bot)
+	If $bot < 0 Or $bot >= UBound($catalog_bot_name) Then Return
+	Local $farm = $catalog_rows[$catalog_bot_first[$bot]][3]
+	If MapExists($nav_last_variant, $bot) Then $farm = $nav_last_variant[$bot]
+	If CatalogBotIndexOfFarm($farm_name) == $bot Then $farm = $farm_name
+	SelectFarm($farm)
+EndFunc
+
+
+;~ Select a farm (one variant of a bot) and load its options
+Func SelectFarm($farm)
+	If Not MapExists($farm_map, $farm) Then Return
+	Local $bot = CatalogBotIndexOfFarm($farm)
+	If $farm == $farm_name And $bot == $gui_selected_bot Then Return
+	$farm_name = $farm
+	$gui_selected_bot = $bot
+	If $bot >= 0 Then $nav_last_variant[$bot] = $farm
+	LoadBotOptions($farm)
+	ApplyConfigToGUI()
+	HighlightBotInNavigation()
+	WriteLastFarm($farm)
+EndFunc
+
+
+;~ Variant buttons below the bot name
+Func GuiVariantHandler()
+	If $gui_selected_bot < 0 Or Not ThemeIsEnabled(@GUI_CtrlId) Then Return
+	For $i = 0 To $GUI_VARIANT_PILL_COUNT - 1
+		If @GUI_CtrlId == $gui_variant_pills[$i] Then Return SelectFarm($catalog_rows[$catalog_bot_first[$gui_selected_bot] + $i][3])
+	Next
+EndFunc
+
+
+;~ Highlight the selected bot in the list, unless the highlighted entry already points to it
+Func HighlightBotInNavigation()
+	If $gui_selected_bot < 0 Or Not MapExists($nav_bot_items, $gui_selected_bot) Then Return
+	Local $treeHandle = GUICtrlGetHandle($gui_tree_nav)
+	Local $currentKey = String(_GUICtrlTreeView_GetSelection($treeHandle))
+	If MapExists($nav_items, $currentKey) Then
+		Local $target = $nav_items[$currentKey]
+		If $target == 'B:' & $gui_selected_bot Or $target == 'F:' & $farm_name Then Return
+	EndIf
+	$nav_rebuilding = True
+	_GUICtrlTreeView_SelectItem($treeHandle, $nav_bot_items[$gui_selected_bot])
+	$nav_rebuilding = False
+EndFunc
+
+
+;~ Name, details and variants of the selected bot
+Func UpdateBotHeader()
+	If $farm_name == '' Or Not MapExists($farm_map, $farm_name) Then
+		GUICtrlSetData($gui_label_botname, 'Choose a bot')
+		GUICtrlSetData($gui_label_botmeta, 'Pick a bot from the list on the left')
+		LayoutVariantPills(-1)
+		Return
+	EndIf
+	Local $bot = CatalogBotIndexOfFarm($farm_name)
+	GUICtrlSetData($gui_label_botname, $bot >= 0 ? $catalog_bot_name[$bot] : $farm_name)
+	UpdateBotMeta()
+	LayoutVariantPills($bot)
+EndFunc
+
+
+;~ Details line below the bot name: category, variants, inventory space, where its options come from
+Func UpdateBotMeta()
+	If $farm_name == '' Or Not MapExists($farm_map, $farm_name) Then Return
+	Local $bot = CatalogBotIndexOfFarm($farm_name)
+	Local $farm = $farm_map[$farm_name]
+	Local $meta = $bot >= 0 ? $catalog_bot_category[$bot] : $BOT_CATEGORY_OTHER
+	If $bot >= 0 And $catalog_bot_count[$bot] > 1 Then $meta &= $GUI_SEPARATOR & $catalog_bot_count[$bot] & ' variants'
+	If $farm[2] > 0 Then $meta &= $GUI_SEPARATOR & 'needs ' & $farm[2] & ' free slots'
+	$meta &= $GUI_SEPARATOR & (FileExists(BotOptionsPath($farm_name)) ? 'own options' : 'default options')
+	GUICtrlSetData($gui_label_botmeta, $meta)
+EndFunc
+
+
+;~ Place the variant buttons on up to two rows, the selected variant highlighted
+Func LayoutVariantPills($bot)
+	Local $count = $bot >= 0 ? $catalog_bot_count[$bot] : 0
+	Local $x = $GUI_CONTENT_X, $y = 104
+	; Hide every button first: a moved label leaves its old place unpainted (the main window clips its children)
+	For $i = 0 To $GUI_VARIANT_PILL_COUNT - 1
+		GUICtrlSetState($gui_variant_pills[$i], $GUI_HIDE)
+	Next
+	If $count >= 2 Then
+		For $i = 0 To _Min($count, $GUI_VARIANT_PILL_COUNT) - 1
+			Local $row = $catalog_bot_first[$bot] + $i
+			Local $text = $catalog_rows[$row][2]
+			Local $width = ThemeMeasureText($text) + 26
+			If $x + $width > $GUI_CONTENT_RIGHT Then
+				$x = $GUI_CONTENT_X
+				$y += 24
+			EndIf
+			Local $selected = $catalog_rows[$row][3] == $farm_name
+			GUICtrlSetPos($gui_variant_pills[$i], $x, $y, $width, 20)
+			GUICtrlSetData($gui_variant_pills[$i], $text)
+			ThemeSetButtonColors($gui_variant_pills[$i], $selected ? $THEME_ACCENT_BG : $THEME_BG_FIELD, $selected ? $THEME_ACCENT_TEXT : $THEME_TEXT_MUTED)
+			$x += $width + 6
+		Next
+	EndIf
+	; Repaint the two rows of buttons, then show the buttons in use
+	Local $area = DllStructCreate($tagRECT)
+	DllStructSetData($area, 'Left', $GUI_CONTENT_X)
+	DllStructSetData($area, 'Top', 104)
+	DllStructSetData($area, 'Right', $GUI_CONTENT_RIGHT)
+	DllStructSetData($area, 'Bottom', 152)
+	; RDW_INVALIDATE + RDW_ERASE + RDW_UPDATENOW
+	_WinAPI_RedrawWindow($gui_botshub, $area, 0, BitOR(0x1, 0x4, 0x100))
+	For $i = 0 To _Min($count, $GUI_VARIANT_PILL_COUNT) - 1
+		If $count >= 2 Then GUICtrlSetState($gui_variant_pills[$i], $GUI_SHOW)
+	Next
+EndFunc
+#EndRegion Bot list
+
+
+#Region Per-bot options
+;~ File holding the options of one farm
+Func BotOptionsPath($farm)
+	Return $BOT_OPTIONS_FOLDER & StringRegExpReplace($farm, '[\\/:*?"<>|]', '_') & '.json'
+EndFunc
+
+
+;~ Load the options of a farm, or the default configuration when it has none yet
+Func LoadBotOptions($farm)
+	Local $filePath = BotOptionsPath($farm)
+	If Not FileExists($filePath) Then $filePath = @ScriptDir & '/conf/farm/' & $run_configuration & '.json'
+	LoadOptionsFile($filePath)
+EndFunc
+
+
+;~ Read run, team and loot options from a file, keeping the selected farm and character
+Func LoadOptionsFile($filePath)
+	If Not FileExists($filePath) Then Return False
+	Local $previousLootConfiguration = $loot_configuration
+	Local $renderingEnabled = $rendering_enabled
+	Local $configFile = FileOpen($filePath, $FO_READ + $FO_UTF8)
+	Local $jsonString = FileRead($configFile)
+	FileClose($configFile)
+	ReadConfigFromJson($jsonString, False)
+	; Rendering is switched live from the options tab, it is not a bot option
+	$rendering_enabled = $renderingEnabled
+	If $loot_configuration <> $previousLootConfiguration Then
+		LoadDefaultLootConfiguration()
+		BuildTreeViewFromCache($gui_treeview_lootoptions)
+	EndIf
+	Return True
+EndFunc
+
+
+;~ Save the current options for the selected farm
+Func SaveCurrentBotOptions()
+	If Not $gui_enabled Then Return
+	If $farm_name == '' Or Not MapExists($farm_map, $farm_name) Then Return
+	Local $configFile = FileOpen(BotOptionsPath($farm_name), $FO_OVERWRITE + $FO_CREATEPATH + $FO_UTF8)
+	If $configFile == -1 Then
+		Warn('Could not save the options of ' & CatalogDisplayName($farm_name))
+		Return
+	EndIf
+	FileWrite($configFile, WriteConfigToJson())
+	FileClose($configFile)
+	UpdateBotMeta()
+EndFunc
+
+
+;~ Presets combo box: copy a preset into the bot's options, or save the bot's options as a preset
+Func GuiPresetsHandler()
+	Local $choice = GUICtrlRead($gui_combo_presets)
+	If $choice == '' Or $choice == $GUI_PRESETS_PLACEHOLDER Then Return
+	If $choice == $GUI_PRESETS_SAVE Then
+		Local $defaultName = $farm_name == '' ? 'My preset' : StringRegExpReplace($farm_name, '[\\/:*?"<>|]', '_')
+		Local $filePath = FileSaveDialog('Save options as a preset', @ScriptDir & '\conf\farm', 'Presets (*.json)', $FD_PROMPTOVERWRITE, $defaultName & '.json', $gui_botshub)
+		If @error == 0 Then
+			If StringRight($filePath, 5) <> '.json' Then $filePath &= '.json'
+			SaveRunConfiguration($filePath)
+		EndIf
+	ElseIf LoadOptionsFile(@ScriptDir & '/conf/farm/' & $choice & '.json') Then
+		ApplyConfigToGUI()
+		SaveCurrentBotOptions()
+		Info('Applied preset ' & $choice & ($farm_name == '' ? '' : ' to ' & CatalogDisplayName($farm_name)))
+	Else
+		Warn('Preset not found: ' & $choice)
+	EndIf
+	FillConfigurationCombo()
+EndFunc
+
+
+;~ Reset: forget the bot's own options, it goes back to the default configuration
+Func GuiResetOptionsHandler()
+	If Not ThemeIsEnabled($gui_button_resetoptions) Then Return
+	If $farm_name == '' Or Not MapExists($farm_map, $farm_name) Then Return
+	Local $answer = MsgBox(BitOR($MB_YESNO, $MB_ICONQUESTION), 'Reset options', _
+		'Replace the options of ' & CatalogDisplayName($farm_name) & ' with the Default Farm Configuration?', 0, $gui_botshub)
+	If $answer <> $IDYES Then Return
+	FileDelete(BotOptionsPath($farm_name))
+	LoadBotOptions($farm_name)
+	ApplyConfigToGUI()
+	Info('Options of ' & CatalogDisplayName($farm_name) & ' reset to the Default Farm Configuration')
+EndFunc
+#EndRegion Per-bot options
+
+
+#Region Recent farms
+;~ Save the farm being started so it is restored next session, and record it in the recent farms
 Func SaveLastFarmSelection()
-	Local $path = @ScriptDir & '/conf/last_farm.txt'
-	Local $handle = FileOpen($path, $FO_OVERWRITE + $FO_CREATEPATH)
-	If $handle == -1 Then Return
-	FileWrite($handle, $farm_name)
-	FileClose($handle)
+	WriteLastFarm($farm_name)
+	Local $recentBefore = _ArrayToString(LoadRecentFarms())
 	AddFarmToRecentHistory($farm_name)
+	; Refresh the Recent category when it changed
+	If _ArrayToString(LoadRecentFarms()) <> $recentBefore Then BuildNavigationTree()
+EndFunc
+
+
+;~ Remember the selected farm for next session
+Func WriteLastFarm($farm)
+	Local $handle = FileOpen(@ScriptDir & '/conf/last_farm.txt', $FO_OVERWRITE + $FO_CREATEPATH)
+	If $handle == -1 Then Return
+	FileWrite($handle, $farm)
+	FileClose($handle)
 EndFunc
 
 
@@ -2193,28 +2619,15 @@ Func AddFarmToRecentHistory($farm)
 EndFunc
 
 
-;~ Build the farm dropdown data: recent farms first (chronological), then all farms
-Func BuildFarmComboData()
-	Local $recent = LoadRecentFarms()
-	Local $data = ''
-	For $i = 0 To UBound($recent) - 1
-		If $recent[$i] <> '' Then $data &= '|' & $recent[$i]
-	Next
-	If $data <> '' Then
-		Return $data & '|' & $RECENT_FARMS_SEPARATOR & $AVAILABLE_FARMS
-	EndIf
-	Return $AVAILABLE_FARMS
-EndFunc
-
-
-;~ Restore the last selected farm in the dropdown (called after GUI setup)
+;~ Restore the last selected bot (called after GUI setup)
 Func RestoreLastFarmSelection()
-	Local $path = @ScriptDir & '/conf/last_farm.txt'
-	Local $lastFarm = FileRead($path)
-	If @error Or $lastFarm == '' Then Return
-	$lastFarm = StringStripWS($lastFarm, $STR_STRIPLEADING + $STR_STRIPTRAILING)
-	GUICtrlSetData($gui_combo_farmchoice, BuildFarmComboData(), $lastFarm)
-	$farm_name = $lastFarm
-	UpdateFarmDescription($lastFarm)
+	Local $lastFarm = StringStripWS(FileRead(@ScriptDir & '/conf/last_farm.txt'), $STR_STRIPLEADING + $STR_STRIPTRAILING)
+	If Not MapExists($farm_map, $lastFarm) Then $lastFarm = $farm_name
+	If MapExists($farm_map, $lastFarm) Then
+		SelectFarm($lastFarm)
+	Else
+		$farm_name = ''
+		ApplyConfigToGUI()
+	EndIf
 EndFunc
-#EndRegion Dead GUI code but keep because it could come handy
+#EndRegion Recent farms

@@ -471,11 +471,14 @@ EndFunc
 
 
 ;~ Read given config from JSON
-Func ReadConfigFromJson($jsonString)
+;~ $includeMainSelection: also read the character and the farm (not wanted when loading the options of a bot or a preset)
+Func ReadConfigFromJson($jsonString, $includeMainSelection = True)
 	Local $jsonObject = _JSON_Parse($jsonString)
 
-	$character_name = _JSON_Get($jsonObject, 'main.character')
-	$farm_name = _JSON_Get($jsonObject, 'main.farm')
+	If $includeMainSelection Then
+		$character_name = _JSON_Get($jsonObject, 'main.character')
+		$farm_name = _JSON_Get($jsonObject, 'main.farm')
+	EndIf
 	Local $lootConfig = _JSON_Get($jsonObject, 'main.loot_configuration')
 	If $lootConfig <> Null And $lootConfig <> '' Then $loot_configuration = $lootConfig
 
