@@ -189,6 +189,9 @@ $run_options_cache['run.consume_consumables'] = True
 $run_options_cache['run.use_consets'] = False
 $run_options_cache['run.use_scrolls'] = False
 $run_options_cache['run.use_legionnaire'] = False
+$run_options_cache['run.use_scouting_items'] = False
+$run_options_cache['run.use_trifecta'] = False
+$run_options_cache['run.use_feast'] = False
 $run_options_cache['run.sort_items'] = False
 $run_options_cache['run.farm_materials_mid_run'] = False
 $run_options_cache['run.bags_count'] = 5
@@ -511,6 +514,10 @@ Func ReadConfigFromJson($jsonString, $includeMainSelection = True)
 	$run_options_cache['run.use_consets'] = _JSON_Get($jsonObject, 'run.use_consets')
 	$run_options_cache['run.use_scrolls'] = _JSON_Get($jsonObject, 'run.use_scrolls')
 	$run_options_cache['run.use_legionnaire'] = _JSON_Get($jsonObject, 'run.use_legionnaire')
+	; Missing from configurations saved before these options existed: off
+	$run_options_cache['run.use_scouting_items'] = _JSON_Get($jsonObject, 'run.use_scouting_items') == True
+	$run_options_cache['run.use_trifecta'] = _JSON_Get($jsonObject, 'run.use_trifecta') == True
+	$run_options_cache['run.use_feast'] = _JSON_Get($jsonObject, 'run.use_feast') == True
 	$run_options_cache['run.sort_items'] = _JSON_Get($jsonObject, 'run.sort_items')
 	$run_options_cache['run.sort_items'] = _JSON_Get($jsonObject, 'run.sort_items')
 	$run_options_cache['run.collect_data'] = _JSON_Get($jsonObject, 'run.collect_data')
@@ -561,6 +568,9 @@ Func WriteConfigToJson()
 	_JSON_addChangeDelete($jsonObject, 'run.use_consets', $run_options_cache['run.use_consets'])
 	_JSON_addChangeDelete($jsonObject, 'run.use_scrolls', $run_options_cache['run.use_scrolls'])
 	_JSON_addChangeDelete($jsonObject, 'run.use_legionnaire', $run_options_cache['run.use_legionnaire'])
+	_JSON_addChangeDelete($jsonObject, 'run.use_scouting_items', $run_options_cache['run.use_scouting_items'])
+	_JSON_addChangeDelete($jsonObject, 'run.use_trifecta', $run_options_cache['run.use_trifecta'])
+	_JSON_addChangeDelete($jsonObject, 'run.use_feast', $run_options_cache['run.use_feast'])
 	_JSON_addChangeDelete($jsonObject, 'run.sort_items', $run_options_cache['run.sort_items'])
 	_JSON_addChangeDelete($jsonObject, 'run.collect_data', $run_options_cache['run.collect_data'])
 	_JSON_addChangeDelete($jsonObject, 'run.go_offline', $run_options_cache['run.go_offline'])

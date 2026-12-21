@@ -547,6 +547,7 @@ Func ActionPlaybackWalk($x, $y, $precision, $mapID)
 			Return
 		EndIf
 		Sleep(50)
+		MaintainOptionalBoosts()
 		If IsPlayerMoving() Then
 			$stuckTimer = TimerInit()
 		ElseIf TimerDiff($stuckTimer) > 600 Then

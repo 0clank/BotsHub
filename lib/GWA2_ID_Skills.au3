@@ -3480,4 +3480,6 @@ Global Const $ID_SHADOW_THEFT = 3428
 Global Const $ID_WEAPONS_OF_THREE_FORGES = 3429
 Global Const $ID_VOW_OF_REVOLUTION = 3430
 Global Const $ID_HEROIC_REFRAIN = 3431
+Global Const $ID_SEEK_AND_DESTROY = 3438 ; obtained using Stalker's Ration
+Global Const $ID_BIRDS_EYE_VIEW = 3439 ; obtained using Bird's Eye Compass
 #EndRegion Skill IDs

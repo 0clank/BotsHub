@@ -392,6 +392,7 @@ Func SoOUseConset()
 	If $soo_celerity_last_floor_only And $soo_current_floor < 3 Then Return
 	If TimerDiff($soo_last_conset_timer) < 3000 Then Return
 	$soo_last_conset_timer = TimerInit()
+	MaintainOptionalBoosts(True)
 	If Not $soo_celerity_only Then
 		If GetEffectTimeRemaining(GetEffect($ID_GRAIL_OF_MIGHT_EFFECT)) <= 0 Then
 			$soo_grails_used += 1
@@ -445,6 +446,11 @@ Func SoOHasEnoughConsets()
 	Local $forcedByHM = IsHardmodeEnabled() And Not $run_options_cache['run.use_consets']
 	If $forcedByHM Then
 		Warn('SoO con: Hard Mode detected — forcing conset usage regardless of GUI checkbox')
+	EndIf
+
+	If $run_options_cache['run.use_trifecta'] And GetInventoryItemCount($ID_HEROES_TRIFECTA) >= 3 Then
+		Info('SoO conset check: Heroes'' Trifectas=' & GetInventoryItemCount($ID_HEROES_TRIFECTA))
+		Return True
 	EndIf
 
 	If $soo_celerity_only Then

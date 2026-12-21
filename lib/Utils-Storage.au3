@@ -2119,8 +2119,98 @@ Func UseFirstAvailableConsumable($consumables)
 EndFunc
 
 
+;~ Keeps up the effects of the items ticked in the options: Heroes' Trifecta, Empowering Feast, Bird's Eye Compass and Stalker's Ration
+;~ Called from the movement loops: checks every 5 seconds at most, unless $now is True. Explorable areas only.
+Func MaintainOptionalBoosts($now = False)
+	Local $useTrifecta = $run_options_cache['run.use_trifecta']
+	Local $useFeast = $run_options_cache['run.use_feast']
+	Local $useScoutingItems = $run_options_cache['run.use_scouting_items']
+	If Not $useTrifecta And Not $useFeast And Not $useScoutingItems Then Return
+
+	Local Static $checkTimer = 0, $useTimer = 0
+	; Effects of an item used a moment ago take some time to show up
+	If $now And $useTimer <> 0 And TimerDiff($useTimer) < 1000 Then PingSleep(1000)
+	If Not $now And $checkTimer <> 0 And TimerDiff($checkTimer) < 5000 Then Return
+	$checkTimer = TimerInit()
+	If GetMapType() <> $ID_EXPLORABLE Or GetMyID() == 0 Or IsPlayerDead() Then Return
+
+	; Uses of each item since its effects were last seen, forgotten when entering another instance
+	Local Static $trifectaUses = 0, $feastUses = 0, $compassUses = 0, $rationUses = 0
+	Local Static $lastMapID = 0, $lastUpTime = 0
+	Local $mapID = GetMapID()
+	Local $upTime = GetInstanceUpTime()
+	If $mapID <> $lastMapID Or $upTime < $lastUpTime Then
+		$trifectaUses = 0
+		$feastUses = 0
+		$compassUses = 0
+		$rationUses = 0
+	EndIf
+	$lastMapID = $mapID
+	$lastUpTime = $upTime
+
+	Local $used = False
+	; Like consets, the Trifecta waits for the whole party to be alive
+	If $useTrifecta And CountAliveHeroes() == GetHeroCount() Then
+		Local $items[] = [$ID_HEROES_TRIFECTA]
+		Local $effects[] = [$ID_ARMOR_OF_SALVATION_EFFECT, $ID_GRAIL_OF_MIGHT_EFFECT, $ID_ESSENCE_OF_CELERITY_EFFECT]
+		If MaintainItemEffects('Heroes'' Trifecta', $items, $effects, $trifectaUses) Then $used = True
+	EndIf
+	If $useFeast Then
+		Local $items[] = [$ID_EMPOWERING_FEAST]
+		Local $effects[] = [$ID_WELL_SUPPLIED, $ID_CANDY_APPLE_EFFECT, $ID_CANDY_CORN_EFFECT, $ID_PIE_INDUCED_ECSTASY, $ID_GOLDEN_EGG_EFFECT, $ID_BIRTHDAY_CUPCAKE_EFFECT]
+		If MaintainItemEffects('Empowering Feast', $items, $effects, $feastUses) Then $used = True
+	EndIf
+	If $useScoutingItems Then
+		Local $items[] = [$ID_INFINITE_BIRDS_EYE_COMPASS, $ID_BIRDS_EYE_COMPASS]
+		Local $effects[] = [$ID_BIRDS_EYE_VIEW]
+		If MaintainItemEffects('Bird''s Eye Compass', $items, $effects, $compassUses) Then $used = True
+		Local $items[] = [$ID_INFINITE_STALKERS_RATION, $ID_STALKERS_RATION]
+		Local $effects[] = [$ID_SEEK_AND_DESTROY]
+		If MaintainItemEffects('Stalker''s Ration', $items, $effects, $rationUses) Then $used = True
+	EndIf
+	If $used Then $useTimer = TimerInit()
+	; Callers asking for it now look at the effects right after
+	If $now And $used Then PingSleep(750)
+EndFunc
+
+
+;~ Uses the first of the items found in the bags when some of the effects are missing. Returns True if an item was used.
+;~ $uses protects the stacks: an item whose effects never show up is used 3 times at most per instance
+Func MaintainItemEffects($name, $itemIDs, $effectIDs, ByRef $uses)
+	Local Const $MAX_USES = 3
+	If $uses >= $MAX_USES Then Return False
+
+	Local $activeEffects = 0
+	For $effectID In $effectIDs
+		If GetEffectTimeRemaining(GetEffect($effectID)) > 0 Then $activeEffects += 1
+	Next
+	If $activeEffects == UBound($effectIDs) Then
+		$uses = 0
+		Return False
+	EndIf
+	; Already used and only some of the effects are there: not wasting another one before they run out
+	If $uses > 0 And $activeEffects > 0 Then
+		$uses = 1
+		Return False
+	EndIf
+
+	For $itemID In $itemIDs
+		If UseItemFromInventory($itemID, True, False) == $SUCCESS Then
+			$uses += 1
+			Info('Using ' & $name)
+			Return True
+		EndIf
+	Next
+	Warn('No ' & $name & ' in the bags')
+	$uses = $MAX_USES
+	Return False
+EndFunc
+
+
 ;~ Use Armor of Salvation, Essence of Celerity and Grail of Might
 Func UseConset($forceUse = False)
+	; A Heroes' Trifecta gives the same effects: it goes first when ticked
+	MaintainOptionalBoosts(True)
 	If (Not $forceUse And Not $run_options_cache['run.use_consets']) Then Return
 	If GetEffectTimeRemaining(GetEffect($ID_ARMOR_OF_SALVATION_EFFECT)) <= 0 Then UseConsumable($ID_ARMOR_OF_SALVATION, True)
 	If GetEffectTimeRemaining(GetEffect($ID_ESSENCE_OF_CELERITY_EFFECT)) <= 0 Then UseConsumable($ID_ESSENCE_OF_CELERITY, True)

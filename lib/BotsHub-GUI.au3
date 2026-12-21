@@ -194,6 +194,7 @@ Global $gui_group_teamoptions, $gui_teamlabel, $gui_teammemberlabel, $gui_teamme
 		$gui_checkbox_load_build_hero_4, $gui_checkbox_load_build_hero_5, $gui_checkbox_load_build_hero_6, $gui_checkbox_load_build_hero_7, _
 		$gui_label_build_hero_1, $gui_label_build_hero_2, $gui_label_build_hero_3, $gui_label_build_hero_4, $gui_label_build_hero_5, $gui_label_build_hero_6, $gui_label_build_hero_7, _
 		$gui_input_build_player, $gui_input_build_hero_1, $gui_input_build_hero_2, $gui_input_build_hero_3, $gui_input_build_hero_4, $gui_input_build_hero_5, $gui_input_build_hero_6, $gui_input_build_hero_7
+Global $gui_checkbox_usescoutingitems, $gui_checkbox_usetrifecta, $gui_checkbox_usefeast
 Global $gui_group_otheroptions, $gui_button_openstorage, $gui_checkbox_gooffline, $gui_checkbox_flashwhisper
 Global $gui_label_characterbuilds, $gui_label_heroesbuilds, $gui_edit_characterbuilds, $gui_edit_heroesbuilds, $gui_label_farminformations
 Global $gui_treeview_lootoptions, $gui_label_lootoptionswarning, $gui_expandlootoptionsbutton, $gui_reducelootoptionsbutton, $gui_loadlootoptionsbutton, $gui_savelootoptionsbutton, $gui_applylootoptionsbutton
@@ -1000,24 +1001,32 @@ Func CreateOptionsPage()
 	$gui_checkbox_usescrolls = ThemedCheckbox('Use scrolls to enter elite zones', 26, 316)
 	$gui_checkbox_collectdata = ThemedCheckbox('Collect data into database', 26, 346)
 
-	$gui_group_factionoptions = ThemedGroup('Faction options', 325, 10, 295, 155)
-	$gui_radiobutton_donatepoints = ThemedRadio('Donate Kurzick/Luxon points to alliance', 345, 41)
-	$gui_radiobutton_buyfactionresources = ThemedRadio('Buy Amber Chunks/Jadeite Shards', 345, 81)
-	$gui_radiobutton_buyfactionscrolls = ThemedRadio('Buy Urgoz''s Warren/The Deep Passage scrolls', 345, 121)
+	$gui_group_factionoptions = ThemedGroup('Faction options', 325, 10, 295, 105)
+	$gui_radiobutton_donatepoints = ThemedRadio('Donate Kurzick/Luxon points to alliance', 345, 31)
+	$gui_radiobutton_buyfactionresources = ThemedRadio('Buy Amber Chunks/Jadeite Shards', 345, 56)
+	$gui_radiobutton_buyfactionscrolls = ThemedRadio('Buy Urgoz''s Warren/The Deep Passage scrolls', 345, 81)
 	GUICtrlSetState($gui_radiobutton_donatepoints, $GUI_CHECKED)
 
-	$gui_group_otheroptions = ThemedGroup('Other options', 325, 176, 295, 252)
-	$gui_checkbox_useconsumables = ThemedCheckbox('Use optional consumables', 350, 196)
-	$gui_checkbox_useconsets = ThemedCheckbox('Use consets', 350, 223)
-	$gui_checkbox_uselegionnaire = ThemedCheckbox('Use Legionnaire summon', 350, 250)
-	$gui_button_openstorage = FlatButton('Open Storage', 346, 276, 252, 24)
-	$gui_checkbox_gooffline = ThemedCheckbox('Go offline when bot starts', 350, 306)
-	$gui_checkbox_flashwhisper = ThemedCheckbox('Flash taskbar on whisper', 350, 333)
-	$gui_renderbutton = FlatButton('Rendering enabled', 346, 360, 252, 24)
+	$gui_group_otheroptions = ThemedGroup('Other options', 325, 124, 295, 304)
+	$gui_checkbox_useconsumables = ThemedCheckbox('Use optional consumables', 350, 142)
+	$gui_checkbox_useconsets = ThemedCheckbox('Use consets', 350, 167)
+	$gui_checkbox_usetrifecta = ThemedCheckbox('Use Heroes'' Trifecta', 350, 192)
+	$gui_checkbox_usefeast = ThemedCheckbox('Use Empowering Feast', 350, 217)
+	$gui_checkbox_usescoutingitems = ThemedCheckbox('Use Bird''s Eye Compass + Stalker''s Ration', 350, 242)
+	$gui_checkbox_uselegionnaire = ThemedCheckbox('Use Legionnaire summon', 350, 267)
+	$gui_button_openstorage = FlatButton('Open Storage', 346, 293, 252, 24)
+	$gui_checkbox_gooffline = ThemedCheckbox('Go offline when bot starts', 350, 320)
+	$gui_checkbox_flashwhisper = ThemedCheckbox('Flash taskbar on whisper', 350, 342)
+	$gui_renderbutton = FlatButton('Rendering enabled', 346, 366, 252, 24)
 
 	ThemedTip($gui_checkbox_farmmaterialsmidrun, 'Salvage items during runs to save space. Bot will take some salvage kits in inventory for that.')
 	ThemedTip($gui_checkbox_useconsumables, 'If bot uses consumables (cake, pie, speed boosts, etc), it will do it automatically.')
 	ThemedTip($gui_checkbox_useconsets, 'If bot can use consets, it will do it automatically.')
+	ThemedTip($gui_checkbox_usetrifecta, 'Keeps the three conset effects up in explorable areas with Heroes'' Trifecta, in normal and hard mode.' & @CRLF _
+		& 'If consets are ticked too, they are used by the bots that support them once no Trifecta is left in the bags.')
+	ThemedTip($gui_checkbox_usefeast, 'Keeps the Empowering Feast effects up in explorable areas.')
+	ThemedTip($gui_checkbox_usescoutingitems, 'Keeps Bird''s Eye Compass and Stalker''s Ration effects up in explorable areas.' & @CRLF _
+		& 'The infinite versions are used first, then the normal ones. Items must be in the bags.')
 	ThemedTip($gui_checkbox_uselegionnaire, 'If enabled, farms that support summoning stones will summon the Legionnaire via the Legionnaire Summoning Crystal.')
 	ThemedTip($gui_button_openstorage, 'Open Xunlai storage window. Works remotely - view only from explorable areas.')
 	ThemedTip($gui_checkbox_gooffline, 'Set your status to offline in the friends list when the bot starts.')
@@ -1041,6 +1050,9 @@ Func CreateOptionsPage()
 	GUICtrlSetOnEvent($gui_checkbox_useconsets, 'GuiOptionsHandler')
 	GUICtrlSetOnEvent($gui_checkbox_usescrolls, 'GuiOptionsHandler')
 	GUICtrlSetOnEvent($gui_checkbox_uselegionnaire, 'GuiOptionsHandler')
+	GUICtrlSetOnEvent($gui_checkbox_usescoutingitems, 'GuiOptionsHandler')
+	GUICtrlSetOnEvent($gui_checkbox_usetrifecta, 'GuiOptionsHandler')
+	GUICtrlSetOnEvent($gui_checkbox_usefeast, 'GuiOptionsHandler')
 	GUICtrlSetOnEvent($gui_checkbox_gooffline, 'GuiOptionsHandler')
 	GUICtrlSetOnEvent($gui_checkbox_flashwhisper, 'GuiOptionsHandler')
 	GUICtrlSetOnEvent($gui_checkbox_sortitems, 'GuiOptionsHandler')
@@ -1393,6 +1405,12 @@ Func GuiOptionsHandler()
 			$run_options_cache['run.use_scrolls'] = GUICtrlRead($gui_checkbox_usescrolls) == $GUI_CHECKED
 		Case $gui_checkbox_uselegionnaire
 			$run_options_cache['run.use_legionnaire'] = GUICtrlRead($gui_checkbox_uselegionnaire) == $GUI_CHECKED
+		Case $gui_checkbox_usescoutingitems
+			$run_options_cache['run.use_scouting_items'] = GUICtrlRead($gui_checkbox_usescoutingitems) == $GUI_CHECKED
+		Case $gui_checkbox_usetrifecta
+			$run_options_cache['run.use_trifecta'] = GUICtrlRead($gui_checkbox_usetrifecta) == $GUI_CHECKED
+		Case $gui_checkbox_usefeast
+			$run_options_cache['run.use_feast'] = GUICtrlRead($gui_checkbox_usefeast) == $GUI_CHECKED
 		Case $gui_checkbox_gooffline
 			$run_options_cache['run.go_offline'] = GUICtrlRead($gui_checkbox_gooffline) == $GUI_CHECKED
 		Case $gui_checkbox_flashwhisper
@@ -2435,6 +2453,9 @@ Func ApplyConfigToGUI()
 	GUICtrlSetState($gui_checkbox_useconsets, $run_options_cache['run.use_consets'] ? $GUI_CHECKED : $GUI_UNCHECKED)
 	GUICtrlSetState($gui_checkbox_usescrolls, $run_options_cache['run.use_scrolls'] ? $GUI_CHECKED : $GUI_UNCHECKED)
 	GUICtrlSetState($gui_checkbox_uselegionnaire, $run_options_cache['run.use_legionnaire'] ? $GUI_CHECKED : $GUI_UNCHECKED)
+	GUICtrlSetState($gui_checkbox_usescoutingitems, $run_options_cache['run.use_scouting_items'] ? $GUI_CHECKED : $GUI_UNCHECKED)
+	GUICtrlSetState($gui_checkbox_usetrifecta, $run_options_cache['run.use_trifecta'] ? $GUI_CHECKED : $GUI_UNCHECKED)
+	GUICtrlSetState($gui_checkbox_usefeast, $run_options_cache['run.use_feast'] ? $GUI_CHECKED : $GUI_UNCHECKED)
 	GUICtrlSetState($gui_checkbox_gooffline, $run_options_cache['run.go_offline'] ? $GUI_CHECKED : $GUI_UNCHECKED)
 	GUICtrlSetState($gui_checkbox_flashwhisper, $run_options_cache['run.flash_whisper'] ? $GUI_CHECKED : $GUI_UNCHECKED)
 	GUICtrlSetState($gui_checkbox_sortitems, $run_options_cache['run.sort_items'] ? $GUI_CHECKED : $GUI_UNCHECKED)

@@ -73,6 +73,7 @@ Func MoveTo($X, $Y, $precision = 100, $doWhileRunning = Null)
 	If $precision < 2 Then $precision = 2
 	While GetDistanceToPoint($me, $X, $Y) > $precision
 		If IsFunc($doWhileRunning) Then $doWhileRunning()
+		MaintainOptionalBoosts()
 		Move($X, $Y)
 		PingSleep(100)
 		If Not IsPlayerMoving() Then
@@ -1233,6 +1234,7 @@ Func MoveAggroAndKill($x, $y, $log = '', $options = $default_move_aggro_kill_opt
 	While GetDistanceToPoint($me, $x, $y) > $RANGE_NEARBY
 		If TimerDiff($fightTimer) > $fightTimeout Then ExitLoop
 		If $movementRoutine <> Null Then $movementRoutine()
+		MaintainOptionalBoosts()
 
 		; Trigger fight function if a foe comes close enough
 		$target = GetNearestEnemyToAgent($me)

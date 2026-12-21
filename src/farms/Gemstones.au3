@@ -469,6 +469,7 @@ EndFunc
 ;~ 'grail', 'armor' or 'essence', only that single consumable is used (still
 ;~ gated by the GUI "use consets" checkbox). Otherwise all three are used.
 Func GemstonesMaintainConsets()
+	MaintainOptionalBoosts(True)
 	If Not $run_options_cache['run.use_consets'] Then Return
 	Switch $gemstones_consets_override
 		Case 'grail'

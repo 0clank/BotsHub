@@ -216,6 +216,7 @@ Func AutoSweepRun()
 			$progressTimer = TimerInit()
 		EndIf
 
+		MaintainOptionalBoosts()
 		AutoSweepMarkSeen(True)
 		If AutoSweepFoesInFightRange() > 0 Then
 			If AutoSweepFight() == $FAIL Then Return $FAIL
@@ -756,6 +757,7 @@ Func AutoSweepWalkPath($path, $seenTarget, $foeID)
 			If $runtime_status <> 'RUNNING' Then Return $AUTO_SWEEP_WALK_STOP
 			If IsPlayerDead() Then Return $AUTO_SWEEP_WALK_FIGHT
 			Sleep(100)
+			MaintainOptionalBoosts()
 			$me = GetMyAgent()
 			AutoSweepMarkSeen()
 
