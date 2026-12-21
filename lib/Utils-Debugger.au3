@@ -33,7 +33,7 @@ Global $context_depth = 0
 ;~ Opens log file
 Func OpenDebugLogFile()
 	If Not $DEBUG_MODE Then Return
-	Local $logFile = @ScriptDir & '/logs/dll_debug-' & GetCharacterName() & '.log'
+	Local $logFile = @ScriptDir & '/logs/dll_debug-' & @AutoItPID & '.log'
 	$log_handle = FileOpen($logFile, $FO_APPEND + $FO_CREATEPATH + $FO_UTF8)
 	If $log_handle = -1 Then
 		MsgBox(16, 'Error', 'Failed to open log file: ' & $logFile)
@@ -52,7 +52,7 @@ EndFunc
 ;~ Log critical error in a OneShot way - only use for very specific usage
 Func LogCriticalError($log)
 	If $log_handle == -1 Then
-		Local $logFile = @ScriptDir & '/logs/dll_debug-' & GetCharacterName() & '.log'
+		Local $logFile = @ScriptDir & '/logs/dll_debug-' & @AutoItPID & '.log'
 		$log_handle = FileOpen($logFile, $FO_APPEND + $FO_CREATEPATH + $FO_UTF8)
 	EndIf
 	DebuggerLog($log)

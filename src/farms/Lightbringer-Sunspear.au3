@@ -65,7 +65,7 @@ EndFunc
 Func LightbringerSunspearFarmSetup()
 	Info('Setting up farm')
 	TravelToOutpost($ID_REMAINS_OF_SAHLAHJA, $district_name)
-	If $log_level == 0 Then $logging_file = FileOpen(@ScriptDir & '/logs/lightbringer_farm-' & GetCharacterName() & '.log', $FO_APPEND + $FO_CREATEPATH + $FO_UTF8)
+	If $log_level == 0 Then $logging_file = FileOpen(@ScriptDir & '/logs/lightbringer_farm-' & @AutoItPID & '.log', $FO_APPEND + $FO_CREATEPATH + $FO_UTF8)
 	SetDisplayedTitle($ID_LIGHTBRINGER_TITLE)
 	SwitchMode($ID_HARD_MODE)
 	$lightbringer_sunspear_farm_setup = True

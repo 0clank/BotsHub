@@ -473,12 +473,11 @@ EndFunc
 
 
 ;~ Read given config from JSON
-;~ $includeMainSelection: also read the character and the farm (not wanted when loading the options of a bot or a preset)
+;~ $includeMainSelection: also read the selected farm (not wanted when loading the options of a bot or a preset)
 Func ReadConfigFromJson($jsonString, $includeMainSelection = True)
 	Local $jsonObject = _JSON_Parse($jsonString)
 
 	If $includeMainSelection Then
-		$character_name = _JSON_Get($jsonObject, 'main.character')
 		$farm_name = _JSON_Get($jsonObject, 'main.farm')
 	EndIf
 	Local $lootConfig = _JSON_Get($jsonObject, 'main.loot_configuration')
@@ -549,7 +548,6 @@ EndFunc
 Func WriteConfigToJson()
 	Local $jsonObject
 	; TODO/FIXME: simplify by iterating over map keys
-	_JSON_addChangeDelete($jsonObject, 'main.character', $character_name)
 	_JSON_addChangeDelete($jsonObject, 'main.farm', $farm_name)
 	_JSON_addChangeDelete($jsonObject, 'main.loot_configuration', $loot_configuration)
 	_JSON_addChangeDelete($jsonObject, 'run.loop_mode', $run_options_cache['run.loop_mode'])

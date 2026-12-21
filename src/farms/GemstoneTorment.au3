@@ -449,7 +449,7 @@ Func TormentCsvLog($event, $detail = '')
 	If Not $TORMENT_DEBUG_LOG Then Return
 	Local Static $csvHandle = Null
 	If $csvHandle == Null Then
-		Local $csvPath = @ScriptDir & '/logs/torment_debug-' & GetCharacterName() & '.csv'
+		Local $csvPath = @ScriptDir & '/logs/torment_debug-' & @AutoItPID & '.csv'
 		$csvHandle = FileOpen($csvPath, $FO_OVERWRITE + $FO_CREATEPATH + $FO_UTF8)
 		If $csvHandle == -1 Then Return ; silently skip if file can't be opened
 		Info('Torment CSV: ' & $csvPath)

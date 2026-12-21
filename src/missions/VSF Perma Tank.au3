@@ -1353,9 +1353,7 @@ Func VSFDebugLogInit()
 	If Not $VSF_DEBUG_LOG_ENABLED Then Return
 	If $vsf_debug_log_handle <> -1 Then VSFDebugLogClose()
 
-	Local $character = GetCharacterName()
-	If $character == '' Then $character = 'unknown'
-	Local $path = @ScriptDir & '/logs/vsf_perma_debug-' & $character & '.csv'
+	Local $path = @ScriptDir & '/logs/vsf_perma_debug-' & @AutoItPID & '.csv'
 
 	$vsf_debug_log_handle = FileOpen($path, $FO_OVERWRITE + $FO_CREATEPATH + $FO_UTF8)
 	$vsf_debug_log_timer = TimerInit()

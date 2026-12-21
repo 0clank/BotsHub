@@ -779,9 +779,7 @@ Func WardenDebugLogInit()
 	If Not $WARDEN_DEBUG_LOOP_LOG_ENABLED Then Return
 	If $warden_debug_log_handle <> -1 Then WardenDebugLogClose()
 
-	Local $character = GetCharacterName()
-	If $character == '' Then $character = 'unknown'
-	Local $path = @ScriptDir & '/logs/warden_loop_debug-' & $character & '.csv'
+	Local $path = @ScriptDir & '/logs/warden_loop_debug-' & @AutoItPID & '.csv'
 
 	$warden_debug_log_handle = FileOpen($path, $FO_OVERWRITE + $FO_CREATEPATH + $FO_UTF8)
 	$warden_debug_log_timer = TimerInit()

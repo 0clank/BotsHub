@@ -188,7 +188,7 @@ EndFunc
 
 Func MinisterialCommendationsFarmLoop()
 	If GetMapID() <> $ID_Kaineng_Center Then Return $FAIL
-	If $log_level == 0 Then $logging_file = FileOpen(@ScriptDir & '/logs/commendation_farm-' & GetCharacterName() & '.log', $FO_APPEND + $FO_CREATEPATH + $FO_UTF8)
+	If $log_level == 0 Then $logging_file = FileOpen(@ScriptDir & '/logs/commendation_farm-' & @AutoItPID & '.log', $FO_APPEND + $FO_CREATEPATH + $FO_UTF8)
 
 	Info('Entering quest')
 	EnterAChanceEncounterQuest()

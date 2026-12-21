@@ -2151,7 +2151,7 @@ EndFunc
 Func AmFah600SpiritBondCsvLog($event, $detail = '')
 	Local Static $csvHandle = Null
 	If $csvHandle == Null Then
-		Local $csvPath = @ScriptDir & '/logs/amfah600_sb_debug-' & GetCharacterName() & '.csv'
+		Local $csvPath = @ScriptDir & '/logs/amfah600_sb_debug-' & @AutoItPID & '.csv'
 		$csvHandle = FileOpen($csvPath, $FO_OVERWRITE + $FO_CREATEPATH + $FO_UTF8)
 		If $csvHandle == -1 Then Return ; silently skip if file can't be opened
 		FileWriteLine($csvHandle, 'timestamp,elapsed_ms,event,detail,map_id,player_hp%,quest_active,foes_earshot,ps_ms,sb_ms,energy')

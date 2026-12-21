@@ -450,7 +450,7 @@ EndFunc
 
 ;~ Skill state per event and per heartbeat, same shape as the Focus Hanaku log
 Func BarbarousShoreFullLogInit()
-	$barbarous_shore_full_log_file = @ScriptDir & '/logs/barbarous_full_debug-' & GetCharacterName() & '.csv'
+	$barbarous_shore_full_log_file = @ScriptDir & '/logs/barbarous_full_debug-' & @AutoItPID & '.csv'
 	$barbarous_shore_full_log_handle = FileOpen($barbarous_shore_full_log_file, $FO_OVERWRITE + $FO_CREATEPATH + $FO_UTF8)
 	$barbarous_shore_full_log_timer = TimerInit()
 	$barbarous_shore_full_log_heartbeat_timer = TimerInit()

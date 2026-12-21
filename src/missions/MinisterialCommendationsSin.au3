@@ -297,7 +297,7 @@ Func MinisterialCommendationsSinFarmLoop()
     If Not IsCommendationsCustomKainengStartMap() Then
         If TravelToOutpost($ID_Kaineng_Center, ResolveCommendationsCustomDistrict($district_name)) == $FAIL Then Return $FAIL
     EndIf
-    If $log_level == 0 Then $logging_file_commendations_sin = FileOpen(@ScriptDir & '/logs/commendation_custom_farm-' & GetCharacterName() & '.log', $FO_APPEND + $FO_CREATEPATH + $FO_UTF8)
+    If $log_level == 0 Then $logging_file_commendations_sin = FileOpen(@ScriptDir & '/logs/commendation_custom_farm-' & @AutoItPID & '.log', $FO_APPEND + $FO_CREATEPATH + $FO_UTF8)
 
     Info('Entering quest (custom)')
     EnterAChanceEncounterQuestCustom()

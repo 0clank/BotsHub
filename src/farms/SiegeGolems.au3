@@ -693,7 +693,7 @@ EndFunc
 
 Func SiegeGolemsLogInit()
 	$siege_golems_log_run = 0
-	Local $path = @ScriptDir & '/logs/siege_golems_debug-' & GetCharacterName() & '.csv'
+	Local $path = @ScriptDir & '/logs/siege_golems_debug-' & @AutoItPID & '.csv'
 	$siege_golems_log_handle = FileOpen($path, $FO_OVERWRITE + $FO_CREATEPATH + $FO_UTF8)
 	$siege_golems_log_timer = TimerInit()
 	Info('Siege Golems CSV: ' & $path)
