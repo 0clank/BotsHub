@@ -95,6 +95,9 @@ Opt('GUICloseOnESC', False)
 #include '../src/utilities/Follower.au3'
 #include '../src/utilities/OmniFarmer.au3'
 #include '../src/utilities/TestSuite.au3'
+#include '../src/auto/AutoSweep.au3'
+#include '../src/auto/AutoVanquish.au3'
+#include '../src/auto/AutoExplore.au3'
 #include '../src/vanquishes/Asuran.au3'
 #include '../src/vanquishes/KurzickDrazach.au3'
 #include '../src/vanquishes/KurzickFerndale.au3'
@@ -1792,6 +1795,17 @@ Func UpdateFarmDescription($farm)
 			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
 			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 			GUICtrlSetData($gui_label_farminformations, $NEXUS_CHALLENGE_INFORMATIONS)
+		Case 'Auto Vanquish'
+			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
+			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
+			GUICtrlSetData($gui_label_farminformations, $AUTO_VANQUISH_INFORMATIONS)
+		Case 'Auto Explore'
+			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
+			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
+			GUICtrlSetData($gui_label_farminformations, $AUTO_EXPLORE_INFORMATIONS)
+		Case 'Pathing Map Dump'
+			GUICtrlSetData($gui_label_farminformations, 'Reads the walkable area of the current map from the game and writes it as a text picture' & @CRLF & _
+				'to logs/pathing-<map ID>.txt (# walkable, @ you). Used by the Auto bots; run it to check the area is read right.')
 		Case 'Norn'
 			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
 			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)

@@ -111,6 +111,8 @@ Global Const $BOT_CATALOG_TABLE[][4] = [ _
 	['Runs', 'Rhea''s Crater', '', 'Rhea''s Crater'], _
 	['Runs', 'Tasca', '', 'Tasca'], _
 	['Runs', 'Wajjun Bazaar', '', 'Wajjun Bazaar'], _
+	['Auto', 'Explore (current map)', '', 'Auto Explore'], _
+	['Auto', 'Vanquish (current map)', '', 'Auto Vanquish'], _
 	['Vanquishes', 'Asuran', '', 'Asuran'], _
 	['Vanquishes', 'Blacktide Lahtenda', '', 'Vanquish Blacktide Lahtenda'], _
 	['Vanquishes', 'Jokanur Zehlon', '', 'Vanquish Jokanur Zehlon'], _
@@ -138,20 +140,23 @@ Global Const $BOT_CATALOG_TABLE[][4] = [ _
 	['Dev tools', 'Action Playback', '', 'Action Playback'], _
 	['Dev tools', 'Manual Mode', '', 'Manual Mode'], _
 	['Dev tools', 'Dump Party Builds', '', 'Dump Party Builds'], _
+	['Dev tools', 'Pathing Map Dump', '', 'Pathing Map Dump'], _
 	['Dev tools', 'Tests', '', 'Tests'], _
 	['Dev tools', 'Test Suite', '', 'Test Suite'] _
 ]
 
-; Category display order and colour of its name in the bot list
+; Category display order and colour of its name in the bot list:
+; Dev tools first (right under the Recent farms), then alphabetical, Other last
 Global Const $BOT_CATEGORIES[][2] = [ _
+	['Dev tools', 0xA6ACB6], _
+	['Auto', 0xD9A6F0], _
+	['Campaign', 0x8EC5F0], _
 	['Farms', 0xB3A6F0], _
 	['Missions', 0x7FD3C6], _
 	['Runs', 0xF0B27A], _
-	['Vanquishes', 0xF09AA3], _
 	['Titles', 0xE8D27A], _
-	['Campaign', 0x8EC5F0], _
 	['Utilities', 0x8FD4A6], _
-	['Dev tools', 0xA6ACB6], _
+	['Vanquishes', 0xF09AA3], _
 	['Other', 0xA6ACB6] _
 ]
 Global Const $BOT_CATEGORY_OTHER = 'Other'

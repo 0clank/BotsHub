@@ -135,6 +135,9 @@ Opt('MustDeclareVars', True)
 #include 'src/utilities/PathActionRecorder.au3'
 #include 'src/utilities/RecordedBots.au3'
 #include 'src/utilities/TestSuite.au3'
+#include 'src/auto/AutoSweep.au3'
+#include 'src/auto/AutoVanquish.au3'
+#include 'src/auto/AutoExplore.au3'
 #include 'src/vanquishes/Asuran.au3'
 #include 'src/vanquishes/KurzickFerndale.au3'
 #include 'src/vanquishes/KurzickDrazach.au3'
@@ -705,6 +708,8 @@ Func FillFarmMap()
 	AddFarmToFarmMap(	'Varajar Berserkers Path Record',	VarajarBerserkersPathRecordFarm,	5,					$VARAJAR_BERSERKERS_PATH_RECORD_DURATION)
 	AddFarmToFarmMap(	'Vanguard',						VanguardTitleFarm,				5,					$VANGUARD_TITLE_FARM_DURATION)
 	AddFarmToFarmMap(	'Vanquish Blacktide Lahtenda',		VanquishBlackTideLahtendaFarm,	5,					$VANQBT_RUN_TIMEOUT_MS)
+	AddFarmToFarmMap(	'Auto Vanquish',					AutoVanquishFarm,				5,					$AUTO_VANQUISH_DURATION)
+	AddFarmToFarmMap(	'Auto Explore',					AutoExploreFarm,				5,					$AUTO_EXPLORE_DURATION)
 	AddFarmToFarmMap(	'Vanquish Jokanur Zehlon',			VanquishFarm,					5,					$VANQ_RUN_TIMEOUT_MS)
 	AddFarmToFarmMap(	'Voltaic',						VoltaicFarm,					10,					$VOLTAIC_FARM_DURATION)
 	AddFarmToFarmMap(	'Voltaic no builds',			VoltaicNoBuildsFarm,			10,					$VOLTAIC_FARM_DURATION)
@@ -722,6 +727,7 @@ Func FillFarmMap()
 	AddFarmToFarmMap(	'Tonic Spammer',				AutomaticTonicConsumer,			5,					30 * 60 * 1000)
 	AddFarmToFarmMap(	'Tests',						RunTests,						0,					2 * 60 * 1000)
 	AddFarmToFarmMap(	'Test Suite',					RunTestSuite,					0,					5 * 60 * 1000)
+	AddFarmToFarmMap(	'Pathing Map Dump',				AutoSweepDumpPathingFarm,	0,					2 * 60 * 1000)
 	AddFarmToFarmMap(	'Dump Party Builds',			DumpPartyBuilds,				0,					2 * 60 * 1000)
 	RegisterRecordedBots()
 EndFunc
