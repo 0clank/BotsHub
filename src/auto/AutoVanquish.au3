@@ -31,6 +31,7 @@ Global Const $AUTO_VANQUISH_INFORMATIONS = 'Vanquishes the explorable area you a
 	& '- The walkable area of the map is read from the game, then swept: foes on the compass are hunted,' & @CRLF _
 	& '  otherwise the bot walks to the nearest part of the map it has not seen yet.' & @CRLF _
 	& '- Foes are killed by casting skills 1 to 8: use a build that can be played from skill 1 to 8 (no combos).' & @CRLF _
+	& '- Picks up loot after fights (Loot tab), and opens the chests it comes across when you carry lockpicks.' & @CRLF _
 	& '- Done when the vanquish counter reaches zero. If foes are left once the whole map was seen, it sweeps again.' & @CRLF _
 	& '- In normal mode there is no counter: it stops once it has seen the whole map.' & @CRLF _
 	& '- When stuck, it goes around, uses /stuck, goes back the way it came, and tries skipped spots again at the end.' & @CRLF _

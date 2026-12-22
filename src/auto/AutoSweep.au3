@@ -22,6 +22,7 @@
 ;   seen and foes are left (patrols), the map is swept again, up to $AUTO_SWEEP_MAX_PASSES times.
 ;   In normal mode there is no counter: done once the whole map has been seen.
 ; - Explore: done once the whole map has been seen.
+; - Loot is picked up after every fight. Vanquish: chests seen on the way are opened, as long as there are lockpicks.
 ; - Getting stuck, from the smallest to the biggest step:
 ;   1. on a waypoint: step aside and go again, a few times;
 ;   2. on a target: the cells just ahead are blocked and a path around them is searched; after
@@ -88,6 +89,9 @@ Global Const $AUTO_SWEEP_BLOCK_WIDTH = 2
 ; Moves sent with the waypoint's plane, or with plane 0 like the game's own minimap moves (the game then finds
 ; the plane). Plane 0: sending the planes made the player walk into walls in game.
 Global Const $AUTO_SWEEP_SEND_PLANE = False
+; Chests closer than this are opened when hunting, if the walk to them is at most $AUTO_SWEEP_CHEST_WALK
+Global Const $AUTO_SWEEP_CHEST_RANGE = $RANGE_SPIRIT
+Global Const $AUTO_SWEEP_CHEST_WALK = 1.5 * $RANGE_SPIRIT
 ; Cells around a target that could not be reached are skipped, in cells
 Global Const $AUTO_SWEEP_SKIP_RADIUS = 3
 
@@ -95,6 +99,7 @@ Global Const $AUTO_SWEEP_SKIP_RADIUS = 3
 Global Const $AUTO_SWEEP_WALK_ARRIVED = 'arrived'
 Global Const $AUTO_SWEEP_WALK_FIGHT = 'fight'
 Global Const $AUTO_SWEEP_WALK_FOE = 'foe'
+Global Const $AUTO_SWEEP_WALK_CHEST = 'chest'
 Global Const $AUTO_SWEEP_WALK_SEEN = 'seen'
 Global Const $AUTO_SWEEP_WALK_STUCK = 'stuck'
 Global Const $AUTO_SWEEP_WALK_STOP = 'stop'
@@ -123,6 +128,8 @@ Global $auto_sweep_tile_timer = 0
 Global Const $AUTO_SWEEP_TILE_REFRESH_MS = 700
 ; Foes that could not be reached or killed: agent ID -> True
 Global $auto_sweep_ignored_foes[]
+; Failed walks to chests: agent ID -> count, $AUTO_SWEEP_TARGET_FAILURES once done with
+Global $auto_sweep_chest_failures[]
 Global $auto_sweep_last_mark_x = Null
 Global $auto_sweep_last_mark_y = Null
 Global $auto_sweep_wipes = 0
@@ -157,6 +164,7 @@ Func AutoSweepStart($huntFoes, $vanquish, $coverRange, $name)
 	PathingUnblockAll()
 	Info('Picture of the walkable area: ' & PathingDumpMap())
 	If Not PathingIsWalkable(AutoSweepPlayerCell()) Then Warn('The player is not on a walkable cell of the grid: the walkable area may be read wrong')
+	AutoSweepForgetOpenedChests()
 	AutoSweepReset()
 	Return AutoSweepRun()
 EndFunc
@@ -349,6 +357,8 @@ Func AutoSweepReset()
 	$auto_sweep_seen_count = 0
 	Local $ignored[]
 	$auto_sweep_ignored_foes = $ignored
+	Local $chestFailures[]
+	$auto_sweep_chest_failures = $chestFailures
 	$auto_sweep_last_mark_x = Null
 	$auto_sweep_last_mark_y = Null
 	$auto_sweep_wipes = 0
@@ -419,6 +429,13 @@ Func AutoSweepRun()
 				AutoSweepHunt($foe)
 				ContinueLoop
 			EndIf
+		EndIf
+
+		; Then the chests nearby
+		Local $chest = AutoSweepChestTarget($me)
+		If $chest <> Null Then
+			AutoSweepOpenChest($chest)
+			ContinueLoop
 		EndIf
 
 		; Then the nearest unseen part of the map that can be reached
@@ -921,6 +938,87 @@ Func AutoSweepHunt($foe)
 EndFunc
 
 
+;~ Chest to open: the nearest in walking distance among those not opened yet that the grid has a way to (as of the last
+;~ search), Null when none, when not hunting, or without lockpicks
+Func AutoSweepChestTarget($me)
+	If Not $auto_sweep_hunt_foes Then Return Null
+	Local $best = Null, $bestDistance = 0
+	Local $agents = GetAgentArray($ID_AGENT_TYPE_STATIC)
+	For $agent In $agents
+		If $MAP_CHESTS_IDS[DllStructGetData($agent, 'GadgetID')] == Null Then ContinueLoop
+		If GetDistance($me, $agent) > $AUTO_SWEEP_CHEST_RANGE Then ContinueLoop
+		Local $id = DllStructGetData($agent, 'ID')
+		If $chests_map[$id] == 2 Then ContinueLoop
+		If MapExists($auto_sweep_chest_failures, $id) And $auto_sweep_chest_failures[$id] >= $AUTO_SWEEP_TARGET_FAILURES Then ContinueLoop
+		Local $cell = AutoSweepAgentCell($agent, 3)
+		If $cell == -1 Or Not PathingIsReached($cell) Then ContinueLoop
+		If PathingStepsTo($cell) * $pathing_cell > $AUTO_SWEEP_CHEST_WALK Then ContinueLoop
+		; The last steps to a chest are in a straight line
+		If PathingSegmentNearExit(PathingCellX($cell), PathingCellY($cell), DllStructGetData($agent, 'X'), DllStructGetData($agent, 'Y')) Then ContinueLoop
+		If $best == Null Or $pathing_distance[$cell] < $bestDistance Then
+			$best = $agent
+			$bestDistance = $pathing_distance[$cell]
+		EndIf
+	Next
+	If $best == Null Then Return Null
+	If FindInInventory($ID_LOCKPICK)[0] == 0 Then
+		WarnOnce('No lockpicks available to open chests')
+		Return Null
+	EndIf
+	Return $best
+EndFunc
+
+
+;~ Goes to a chest along the walkable grid, opens it and picks up what it drops
+Func AutoSweepOpenChest($chest)
+	Local $id = DllStructGetData($chest, 'ID')
+	Local $target = AutoSweepAgentCell($chest, 3)
+	Info('Going to a chest at (' & Round(DllStructGetData($chest, 'X')) & ', ' & Round(DllStructGetData($chest, 'Y')) & ')')
+	Local $result = AutoSweepWalkPath(PathingPathTo($target), -1, 0)
+	If $result == $AUTO_SWEEP_WALK_STUCK Then
+		$auto_sweep_chest_failures[$id] = (MapExists($auto_sweep_chest_failures, $id) ? $auto_sweep_chest_failures[$id] : 0) + 1
+		AutoSweepBlockAhead()
+		If $auto_sweep_chest_failures[$id] >= $AUTO_SWEEP_TARGET_FAILURES Then Info('Could not reach the chest, leaving it')
+		Return
+	EndIf
+	; Interrupted by a fight or a foe to hunt: the chest comes up again afterwards
+	If $result <> $AUTO_SWEEP_WALK_ARRIVED Then Return
+	FindAndOpenChests($RANGE_EARSHOT, Null, Null, AutoSweepShouldPickItem)
+	If IsPlayerDead() Then Return
+	; Opened or not, it is not walked to again
+	$auto_sweep_chest_failures[$id] = $AUTO_SWEEP_TARGET_FAILURES
+	AutoSweepNoteProgress()
+EndFunc
+
+
+;~ Agent IDs are used again on the next map (title bots): chests opened before are only kept for the statistics
+Func AutoSweepForgetOpenedChests()
+	Local $opened = CountOpenedChests()
+	ClearChestsMap()
+	For $i = 1 To $opened
+		$chests_map['opened before ' & $i] = 2
+	Next
+EndFunc
+
+
+;~ Items of the loot configuration, among those that can be walked to and that fit in the bags
+Func AutoSweepShouldPickItem($item)
+	If $runtime_status <> 'RUNNING' Then Return False
+	If Not DefaultShouldPickItem($item) Then Return False
+	Local $agent = GetAgentByID(DllStructGetData($item, 'AgentID'))
+	Local $me = GetMyAgent()
+	Local $x = DllStructGetData($agent, 'X'), $y = DllStructGetData($agent, 'Y')
+	If Not AutoSweepCanReach($agent) Then Return False
+	If PathingSegmentNearExit(DllStructGetData($me, 'X'), DllStructGetData($me, 'Y'), $x, $y) Then Return False
+	; Bags full: only what goes on a stack, instead of waiting in front of every item. Bag 5 only holds equipment put there by hand.
+	If CountSlots(1, _Min($bags_count, 4)) > 0 Then Return True
+	Local $modelID = DllStructGetData($item, 'ModelID')
+	If $modelID == $ID_MONEY Then Return True
+	WarnOnce('Inventory full: only picking up gold and items that stack')
+	Return IsStackable($item) And FindInInventory($modelID)[0] <> 0
+EndFunc
+
+
 ;~ Walks waypoints, stopping for fights.
 ;~ $seenTarget: cell that ends the walk once seen (exploring), -1 for none. $foeID: hunted foe that ends the walk once dead or gone, 0 for none.
 Func AutoSweepWalkPath($path, $seenTarget, $foeID)
@@ -959,6 +1057,8 @@ Func AutoSweepWalkPath($path, $seenTarget, $foeID)
 					If $foe == Null Or Not AutoSweepFoeFilter($foe) Then Return $AUTO_SWEEP_WALK_FOE
 				ElseIf $auto_sweep_hunt_foes And AutoSweepHuntTarget($me) <> Null Then
 					Return $AUTO_SWEEP_WALK_FOE
+				ElseIf $seenTarget <> -1 And AutoSweepChestTarget($me) <> Null Then
+					Return $AUTO_SWEEP_WALK_CHEST
 				EndIf
 			EndIf
 			If $seenTarget <> -1 And $auto_sweep_seen[$seenTarget] == 1 Then Return $AUTO_SWEEP_WALK_SEEN
@@ -1042,6 +1142,8 @@ Func AutoSweepFight()
 	$options['fightRange'] = $AUTO_SWEEP_FIGHT_RANGE
 	$options['fightTimeout'] = $AUTO_SWEEP_FIGHT_TIMEOUT_MS
 	$options['abortCondition'] = AutoSweepFightOver
+	; The abort condition ends the fight before KillFoesInArea gets to the loot: it is picked up here
+	$options['ignoreDroppedLoot'] = True
 	Local $fightTimer = TimerInit()
 	Local $result = KillFoesInArea($options)
 	; Foes still around after the fight timed out cannot be killed: they no longer start fights
@@ -1051,8 +1153,16 @@ Func AutoSweepFight()
 			AutoSweepIgnoreFoe($foe, 'could not kill it')
 		Next
 	EndIf
+	If $result == $FAIL Then
+		AutoSweepNoteProgress()
+		Return AutoSweepWaitWhileDead()
+	EndIf
+	If $runtime_status == 'RUNNING' And IsPlayerAlive() Then
+		; The drops appear a moment after the last kill
+		RandomSleep(500)
+		PickUpItems(Null, AutoSweepShouldPickItem, $AUTO_SWEEP_FIGHT_RANGE)
+	EndIf
 	AutoSweepNoteProgress()
-	If $result == $FAIL Then Return AutoSweepWaitWhileDead()
 	Return $SUCCESS
 EndFunc
 
