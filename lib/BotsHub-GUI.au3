@@ -57,6 +57,7 @@ Opt('GUICloseOnESC', False)
 #include '../src/farms/DrakeFlesh.au3'
 #include '../src/farms/DragonMoss.au3'
 #include '../src/farms/EdenIris.au3'
+#include '../src/farms/EliteTomes.au3'
 #include '../src/farms/Feathers.au3'
 #include '../src/farms/FoWTowerOfCourage.au3'
 #include '../src/farms/Gemstones.au3'
@@ -1689,6 +1690,8 @@ Func UpdateFarmDescription($farm)
 			GUICtrlSetData($gui_label_farminformations, $CORSAIRS_FARM_INFORMATIONS)
 		Case 'Deldrimor'
 			GUICtrlSetData($gui_label_farminformations, $DELDRIMOR_FARM_INFORMATIONS)
+		Case 'Elite Tome Warrior', 'Elite Tome Ranger', 'Elite Tome Monk', 'Elite Tome Necromancer', 'Elite Tome Mesmer', 'Elite Tome Elementalist', 'Elite Tome Assassin', 'Elite Tome Ritualist', 'Elite Tome Paragon', 'Elite Tome Dervish'
+			GUICtrlSetData($gui_label_farminformations, $ELITE_TOME_INFORMATIONS)
 		Case 'Drake Flesh'
 			GUICtrlSetData($gui_label_farminformations, $DRAKE_FLESH_FARM_INFORMATIONS)
 		Case 'Dragon Moss'

@@ -38,6 +38,7 @@ Func SetRecommendedBuilds($farm)
 	ResetRecommendedBuilds()
 	Switch $farm
 		Case 'Asuran', 'Deldrimor', 'FoW', 'Kurzick Ferndale', 'Kurzick Drazach', 'Lightbringer & Sunspear', 'Lightbringer', 'LuxonMQ', 'LuxonSS', _
+				'Elite Tome Warrior', 'Elite Tome Ranger', 'Elite Tome Monk', 'Elite Tome Necromancer', 'Elite Tome Mesmer', 'Elite Tome Elementalist', 'Elite Tome Assassin', 'Elite Tome Ritualist', 'Elite Tome Paragon', 'Elite Tome Dervish', _
 				'Minotaurs', 'Nexus Challenge', 'Auto Vanquish', 'Auto Explore', 'Norn', 'Sunspear Armor', 'Tunnels Forsaken', 'Vanguard', _
 				'Vanquisher', 'Vanquisher Prophecies', 'Vanquisher Factions', 'Vanquisher Nightfall', 'Vanquisher EotN', _
 				'Cartographer', 'Cartographer Prophecies', 'Cartographer Factions', 'Cartographer Nightfall', 'Cartographer EotN', 'Cartographer + Vanquish', 'Cartographer + Vanquish Prophecies', 'Cartographer + Vanquish Factions', 'Cartographer + Vanquish Nightfall', 'Cartographer + Vanquish EotN'

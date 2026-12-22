@@ -861,6 +861,23 @@ Func GetIsBoss($agent)
 EndFunc
 
 
+;~ Primary profession of an agent. The game leaves it empty on foes and NPCs: theirs is in the NPC table of the map
+;~ (WorldContext +0x7FC, entries of 0x30 bytes by model ID, profession at +0x14; from GWCA). 0 when unknown.
+Func GetAgentProfession($agent)
+	Local $profession = DllStructGetData($agent, 'Primary')
+	If $profession <> 0 Then Return $profession
+	Local $modelID = BitAND(DllStructGetData($agent, 'ModelID'), 0xFFFF)
+	Local $processHandle = GetProcessHandle()
+	Local $sizeOffset[] = [0, 0x18, 0x2C, 0x804]
+	Local $size = MemoryReadPtr($processHandle, $base_address_ptr, $sizeOffset)
+	If $modelID == 0 Or $modelID >= Number($size[1]) Then Return 0
+	Local $offset[] = [0, 0x18, 0x2C, 0x7FC, 0x30 * $modelID + 0x14]
+	Local $result = MemoryReadPtr($processHandle, $base_address_ptr, $offset)
+	$profession = Number($result[1])
+	Return $profession >= $ID_WARRIOR And $profession <= $ID_DERVISH ? $profession : 0
+EndFunc
+
+
 ;~ Tests if an agent is not a boss.
 Func GetIsNotBoss($agent)
 	Return BitAND(DllStructGetData($agent, 'TypeMap'), 0x400) == 0

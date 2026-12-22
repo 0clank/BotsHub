@@ -103,6 +103,7 @@ Global Const $AUTO_SWEEP_WALK_CHEST = 'chest'
 Global Const $AUTO_SWEEP_WALK_SEEN = 'seen'
 Global Const $AUTO_SWEEP_WALK_STUCK = 'stuck'
 Global Const $AUTO_SWEEP_WALK_STOP = 'stop'
+Global Const $AUTO_SWEEP_WALK_GOAL = 'goal'
 
 ; Sweep settings, set by the bot: hunt the foes on the compass, finish on the vanquish counter,
 ; distance within which walkable cells count as seen, name of the bot in the logs
@@ -110,6 +111,10 @@ Global $auto_sweep_hunt_foes = True
 Global $auto_sweep_vanquish = True
 Global $auto_sweep_cover_range = 2000
 Global $auto_sweep_name = 'Auto sweep'
+; Set by a bot looking for something: function called while sweeping and walking, which ends them by returning True. Null: none.
+Global $auto_sweep_goal = Null
+; Same for fights: function called during fights, which ends them by returning True, foes left or not. Null: none.
+Global $auto_sweep_fight_goal = Null
 
 ; Per cell of the walkable grid: 1 when seen / skipped
 Global $auto_sweep_seen[1]
@@ -394,6 +399,7 @@ Func AutoSweepRun()
 			Return $FAIL
 		EndIf
 		If AutoSweepWaitWhileDead() == $FAIL Then Return $FAIL
+		If AutoSweepGoalReached() Then Return $SUCCESS
 		If TimerDiff($progressTimer) > 60000 Then
 			Info(AutoSweepProgress())
 			$progressTimer = TimerInit()
@@ -520,6 +526,13 @@ EndFunc
 Func AutoSweepIsVanquished()
 	If GetMapType() <> $ID_EXPLORABLE Or Not GetIsHardMode() Then Return False
 	Return GetFoesKilled() > 0 And GetFoesToKill() == 0
+EndFunc
+
+
+;~ True once the bot found what it is looking for
+Func AutoSweepGoalReached()
+	If Not IsFunc($auto_sweep_goal) Then Return False
+	Return $auto_sweep_goal()
 EndFunc
 
 
@@ -1052,6 +1065,7 @@ Func AutoSweepWalkPath($path, $seenTarget, $foeID)
 					If AutoSweepFight() == $FAIL Then Return $AUTO_SWEEP_WALK_STOP
 					Return $AUTO_SWEEP_WALK_FIGHT
 				EndIf
+				If AutoSweepGoalReached() Then Return $AUTO_SWEEP_WALK_GOAL
 				If $foeID <> 0 Then
 					Local $foe = GetAgentByID($foeID)
 					If $foe == Null Or Not AutoSweepFoeFilter($foe) Then Return $AUTO_SWEEP_WALK_FOE
@@ -1176,6 +1190,9 @@ EndFunc
 ;~ behind a wall would keep it going until the timeout)
 Func AutoSweepFightOver()
 	If $runtime_status <> 'RUNNING' Then Return True
+	If IsFunc($auto_sweep_fight_goal) Then
+		If $auto_sweep_fight_goal() Then Return True
+	EndIf
 	Return AutoSweepFoesInFightRange() == 0
 EndFunc
 

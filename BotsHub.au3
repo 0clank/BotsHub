@@ -57,6 +57,7 @@ Opt('MustDeclareVars', True)
 #include 'src/farms/DragonMoss.au3'
 #include 'src/farms/DrakeFlesh.au3'
 #include 'src/farms/EdenIris.au3'
+#include 'src/farms/EliteTomes.au3'
 #include 'src/farms/Feathers.au3'
 #include 'src/farms/FeathersSin.au3'
 #include 'src/farms/FeathersSinFast.au3'
@@ -584,6 +585,9 @@ Func FillFarmMap()
 	AddFarmToFarmMap(	'Drake Flesh',					DrakeFleshFarm,					5,					$DRAKE_FLESH_FARM_DURATION)
 	AddFarmToFarmMap(	'Dragon Moss',					DragonMossFarm,					5,					$DRAGONMOSS_FARM_DURATION)
 	AddFarmToFarmMap(	'Eden Iris',					EdenIrisFarm,					2,					$IRIS_FARM_DURATION)
+	For $i = 0 To UBound($ELITE_TOME_FARMS) - 1
+		AddFarmToFarmMap($ELITE_TOME_FARMS[$i][0], EliteTomeFarm, $ELITE_TOME_INVENTORY_SPACE, $ELITE_TOME_DURATION)
+	Next
 	AddFarmToFarmMap(	'Feathers',						FeathersFarm,					10,					$FEATHERS_FARM_DURATION)
 	AddFarmToFarmMap(	'Feathers Sin',						FeathersFarmSinDerv,				10,					$FEATHERS_SIN_DERV_FARM_DURATION)
 	AddFarmToFarmMap(	'Feathers Sin Fast',				FeathersFarmSinFast,				10,					$FEATHERS_SIN_FAST_FARM_DURATION)

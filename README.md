@@ -47,6 +47,7 @@ To use it:
 | Dajkah Inlet Challenge				| Sunspear armor hero pieces													|
 | Drake Flesh							| Drake flesh (kebob), golds													|
 | Drazach Thicket (DragonMoss)			| Fibers, Gothic Defender, Echovald Shield, Ornate Shield						|
+| Elite Tomes							| Elite tome of the chosen profession, from a hard mode boss					|
 | Fish in a Barrel (Kournans)			| Q8 items, runes																|
 | Glint’s Challenge						| Cloth of Brotherhood, hero armor, Destroyer cores								|
 | Jaya Bluffs (Sensali)					| Feathers, bones																|

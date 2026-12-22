@@ -28,6 +28,16 @@ Global Const $BOT_CATALOG_TABLE[][4] = [ _
 	['Farms', 'Dragon Moss', '', 'Dragon Moss'], _
 	['Farms', 'Drake Flesh', '', 'Drake Flesh'], _
 	['Farms', 'Eden Iris', '', 'Eden Iris'], _
+	['Farms', 'Elite Tomes', 'Warrior', 'Elite Tome Warrior'], _
+	['Farms', 'Elite Tomes', 'Ranger', 'Elite Tome Ranger'], _
+	['Farms', 'Elite Tomes', 'Monk', 'Elite Tome Monk'], _
+	['Farms', 'Elite Tomes', 'Necromancer', 'Elite Tome Necromancer'], _
+	['Farms', 'Elite Tomes', 'Mesmer', 'Elite Tome Mesmer'], _
+	['Farms', 'Elite Tomes', 'Elementalist', 'Elite Tome Elementalist'], _
+	['Farms', 'Elite Tomes', 'Assassin', 'Elite Tome Assassin'], _
+	['Farms', 'Elite Tomes', 'Ritualist', 'Elite Tome Ritualist'], _
+	['Farms', 'Elite Tomes', 'Paragon', 'Elite Tome Paragon'], _
+	['Farms', 'Elite Tomes', 'Dervish', 'Elite Tome Dervish'], _
 	['Farms', 'Feathers', 'Standard', 'Feathers'], _
 	['Farms', 'Feathers', 'Sin', 'Feathers Sin'], _
 	['Farms', 'Feathers', 'Sin fast', 'Feathers Sin Fast'], _

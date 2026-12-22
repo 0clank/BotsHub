@@ -11,6 +11,7 @@ conf/teams.json
 conf/campaign_progress.ini
 conf/title_routes.ini
 conf/title_skipped.ini
+conf/tome_bosses.ini
 conf/recent_farms.txt
 !conf/farm/Default Farm Configuration.json
 !conf/loot/Default Loot Configuration.json

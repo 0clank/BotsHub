@@ -25,6 +25,12 @@ This project includes or is based on work by other developers. Full credit to th
 But special thanks to Underavelvetmoon for sharing his work on the modstructs used in this part of the code.
 - License: licensed under Apache 2.0
 
+### 'EliteTomes.au3'
+- Authors: XLeek (Elite Tome Farmer of Py4GW Reforged)
+- Source: https://github.com/apoguita/Py4GW_Reforged/tree/main/Bots/Elite%20Tome%20Farm
+- Notes: Bosses, outposts and routes were taken from it, the code was written anew for BotsHub.
+- License: Unknown (no license file). Contact for takedown if needed.
+
 ### 'Cartography-Data.au3', memory offsets of 'Utils-Completion.au3'
 - Authors: Guild Wars Dev Hub (GWToolboxpp, GWCA)
 - Source: https://github.com/gwdevhub/GWToolboxpp
