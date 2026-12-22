@@ -39,6 +39,7 @@ Opt('GUICloseOnESC', False)
 
 #include '../lib/BotsHub-GUI-Theme.au3'
 #include '../lib/BotsHub-Catalog.au3'
+#include '../lib/BotsHub-Builds.au3'
 #include '../lib/JSON.au3'
 #include '../lib/GWA2.au3'
 #include '../lib/GWA2_Assembly.au3'
@@ -145,13 +146,14 @@ Global Const $GUI_PAGE_MAIN = 0
 Global Const $GUI_PAGE_OPTIONS = 1
 Global Const $GUI_PAGE_TEAM = 2
 Global Const $GUI_PAGE_INVENTORY = 3
-Global Const $GUI_PAGE_INFO = 4
-Global Const $GUI_PAGE_NAMES[] = ['Main', 'Options', 'Team', 'Inventory', 'Bot info']
+Global Const $GUI_PAGE_BUILDS = 4
+Global Const $GUI_PAGE_INFO = 5
+Global Const $GUI_PAGE_NAMES[] = ['Main', 'Options', 'Team', 'Inventory', 'Builds', 'Bot info']
 
 #Region GUI
 
-Global $gui_botshub, $gui_panel_top, $gui_panel_nav, $gui_panel_bottom, $gui_pages[5]
-Global $gui_tab_labels[5], $gui_tab_positions[5][2], $gui_tab_underline, $gui_current_page = $GUI_PAGE_MAIN
+Global $gui_botshub, $gui_panel_top, $gui_panel_nav, $gui_panel_bottom, $gui_pages[6]
+Global $gui_tab_labels[6], $gui_tab_positions[6][2], $gui_tab_underline, $gui_current_page = $GUI_PAGE_MAIN
 Global $gui_input_search, $gui_tree_nav, $gui_dummy_navselect, $gui_dummy_search
 Global $gui_label_botname, $gui_label_botmeta, $gui_variant_pills[$GUI_VARIANT_PILL_COUNT], $gui_combo_presets, $gui_button_resetoptions
 Global $gui_console, $gui_combo_characterchoice, $gui_startbutton
@@ -196,7 +198,7 @@ Global $gui_group_teamoptions, $gui_teamlabel, $gui_teammemberlabel, $gui_teamme
 		$gui_input_build_player, $gui_input_build_hero_1, $gui_input_build_hero_2, $gui_input_build_hero_3, $gui_input_build_hero_4, $gui_input_build_hero_5, $gui_input_build_hero_6, $gui_input_build_hero_7
 Global $gui_checkbox_usescoutingitems, $gui_checkbox_usetrifecta, $gui_checkbox_usefeast
 Global $gui_group_otheroptions, $gui_button_openstorage, $gui_checkbox_gooffline, $gui_checkbox_flashwhisper
-Global $gui_label_characterbuilds, $gui_label_heroesbuilds, $gui_edit_characterbuilds, $gui_edit_heroesbuilds, $gui_label_farminformations
+Global $gui_label_farminformations
 Global $gui_treeview_lootoptions, $gui_label_lootoptionswarning, $gui_expandlootoptionsbutton, $gui_reducelootoptionsbutton, $gui_loadlootoptionsbutton, $gui_savelootoptionsbutton, $gui_applylootoptionsbutton
 
 ; Bot list state
@@ -268,6 +270,8 @@ Func CreateBotsHubGUI()
 	CreateTeamPage()
 	GUISwitch($gui_pages[$GUI_PAGE_INVENTORY])
 	CreateInventoryPage()
+	GUISwitch($gui_pages[$GUI_PAGE_BUILDS])
+	CreateBuildsPage()
 	GUISwitch($gui_pages[$GUI_PAGE_INFO])
 	CreateInfoPage()
 
@@ -1194,13 +1198,7 @@ EndFunc
 
 ;~ Bot info tab
 Func CreateInfoPage()
-	$gui_label_characterbuilds = GUICtrlCreateLabel('Recommended character builds:', 85, 11)
-	GUICtrlSetColor($gui_label_characterbuilds, $THEME_TEXT_MUTED)
-	$gui_edit_characterbuilds = ThemedEdit('', 30, 31, 270, 105, BitOR($ES_MULTILINE, $ES_READONLY, $WS_VSCROLL), $WS_EX_TOOLWINDOW)
-	$gui_label_heroesbuilds = GUICtrlCreateLabel('Recommended Heroes builds:', 395, 11)
-	GUICtrlSetColor($gui_label_heroesbuilds, $THEME_TEXT_MUTED)
-	$gui_edit_heroesbuilds = ThemedEdit('', 335, 31, 270, 105, BitOR($ES_MULTILINE, $ES_READONLY, $WS_VSCROLL), $WS_EX_TOOLWINDOW)
-	$gui_label_farminformations = GUICtrlCreateLabel('Farm informations:', 25, 151, 575, 280)
+	$gui_label_farminformations = GUICtrlCreateLabel('Farm informations:', 25, 15, 575, 420)
 EndFunc
 
 
@@ -1211,6 +1209,7 @@ Func SelectPage($page)
 		ThemeSetTextColor($gui_tab_labels[$i], $i == $page ? $THEME_TEXT_STRONG : $THEME_TEXT_MUTED)
 		If $i <> $page Then GUISetState(@SW_HIDE, $gui_pages[$i])
 	Next
+	SetBuildsPageVisible($page == $GUI_PAGE_BUILDS)
 	GUISetState(@SW_SHOW, $gui_pages[$page])
 	GUICtrlSetPos($gui_tab_underline, $gui_tab_positions[$page][0], $GUI_TABS_Y + 26, $gui_tab_positions[$page][1], 2)
 	; GUISetState makes the page the current window: the main window must stay current (BotsHubMain shows it without a handle)
@@ -1622,9 +1621,8 @@ EndFunc
 
 ;~ Update the farm description written on the rightmost tab
 Func UpdateFarmDescription($farm)
-	GUICtrlSetData($gui_edit_characterbuilds, '')
-	GUICtrlSetData($gui_edit_heroesbuilds, '')
 	GUICtrlSetData($gui_label_farminformations, '')
+	SetRecommendedBuilds($farm)
 
 	If MapExists($recorded_bot_files, $farm) Then Return UpdateRecordedBotDescription($recorded_bot_files[$farm])
 	If MapExists($campaign_farms, $farm) Then
@@ -1632,322 +1630,137 @@ Func UpdateFarmDescription($farm)
 		Return
 	EndIf
 
-	Local $generalCharacterSetup = 'Simple build to play from skill 1 to skill 8, such as:' & @CRLF & _
-		'https://gwpvx.fandom.com/wiki/Build:N/A_Assassin%27s_Promise_Death_Magic' & @CRLF & _
-		'https://gwpvx.fandom.com/wiki/Build:E/A_Assassin%27s_Promise' & @CRLF & _
-		'https://gwpvx.fandom.com/wiki/Build:Me/A_Assassin%27s_Promise'
-	Local $generalHeroesSetup = 'Solid heroes setup, such as:' & @CRLF & _
-		'https://gwpvx.fandom.com/wiki/Build:Team_-_7_Hero_Mercenary_Mesmerway' & @CRLF & _
-		'https://gwpvx.fandom.com/wiki/Build:Team_-_5_Hero_Mesmerway' & @CRLF & _
-		'https://gwpvx.fandom.com/wiki/Build:Team_-_3_Hero_Dual_Mesmer' & @CRLF & _
-		'https://gwpvx.fandom.com/wiki/Build:Team_-_3_Hero_Balanced'
-
 	Switch $farm
 		Case 'Asuran'
-			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
-			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 			GUICtrlSetData($gui_label_farminformations, $ASURAN_FARM_INFORMATIONS)
 		Case 'Boreal'
-			GUICtrlSetData($gui_edit_characterbuilds, _
-				'Ra:'	& @TAB & $BOREAL_RANGER_CHESTRUNNER_SKILLBAR & @CRLF & _
-				'Mo:'	& @TAB & $BOREAL_MONK_CHESTRUNNER_SKILLBAR & @CRLF & _
-				'N:'	& @TAB & $BOREAL_NECROMANCER_CHESTRUNNER_SKILLBAR & @CRLF & _
-				'Me:'	& @TAB & $BOREAL_MESMER_CHESTRUNNER_SKILLBAR & @CRLF & _
-				'E:'	& @TAB & $BOREAL_ELEMENTALIST_CHESTRUNNER_SKILLBAR & @CRLF & _
-				'A:'	& @TAB & $BOREAL_ASSASSIN_CHESTRUNNER_SKILLBAR & @CRLF & _
-				'Rt:'	& @TAB & $BOREAL_RITUALIST_CHESTRUNNER_SKILLBAR & @CRLF & _
-				'D:'	& @TAB & $BOREAL_DERVISH_CHEST_RUNNER_SKILLBAR _
-			)
 			GUICtrlSetData($gui_label_farminformations, $BOREAL_CHESTRUN_INFORMATIONS)
 		Case 'Bukdek Byway'
-			GUICtrlSetData($gui_edit_characterbuilds, 'A:' & @TAB & $BUKDEK_CHESTRUNNER_SKILLBAR)
 			GUICtrlSetData($gui_label_farminformations, $BUKDEK_FARM_INFORMATIONS)
 		Case 'CoF'
-			GUICtrlSetData($gui_edit_characterbuilds, $D_COF_SKILLBAR & @CRLF & $COF_SIN_PLAYER_SKILLBAR)
 			GUICtrlSetData($gui_label_farminformations, $COF_FARM_INFORMATIONS)
 		Case 'Corsairs'
-			GUICtrlSetData($gui_edit_characterbuilds, $RA_CORSAIRS_FARMER_SKILLBAR)
-			GUICtrlSetData($gui_edit_heroesbuilds, _
-				$MOP_CORSAIRS_HERO_SKILLBAR & @CRLF & _
-				$DR_CORSAIRS_HERO_SKILLBAR _
-			)
 			GUICtrlSetData($gui_label_farminformations, $CORSAIRS_FARM_INFORMATIONS)
 		Case 'Deldrimor'
-			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
-			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 			GUICtrlSetData($gui_label_farminformations, $DELDRIMOR_FARM_INFORMATIONS)
 		Case 'Drake Flesh'
-			GUICtrlSetData($gui_edit_characterbuilds, $DRAKE_FLESH_FARMER_SKILLBAR)
-			GUICtrlSetData($gui_edit_heroesbuilds, $DRAKE_FLESH_KOSS_SKILLBAR)
 			GUICtrlSetData($gui_label_farminformations, $DRAKE_FLESH_FARM_INFORMATIONS)
 		Case 'Dragon Moss'
-			GUICtrlSetData($gui_edit_characterbuilds, $RA_DRAGON_MOSS_FARMER_SKILLBAR)
-			GUICtrlSetData($gui_edit_heroesbuilds, $DM_RANGER_HERO_SKILLBAR)
 			GUICtrlSetData($gui_label_farminformations, $DRAGON_MOSS_FARM_INFORMATIONS)
 		Case 'Eden Iris'
 			GUICtrlSetData($gui_label_farminformations, $EDEN_IRIS_FARM_INFORMATIONS)
 		Case 'Feathers'
-			GUICtrlSetData($gui_edit_characterbuilds, $DA_FEATHERS_FARMER_SKILLBAR)
 			GUICtrlSetData($gui_label_farminformations, $FEATHERS_FARM_INFORMATIONS)
 		Case 'Follower'
 			GUICtrlSetData($gui_label_farminformations, $FOLLOWER_INFORMATIONS)
 		Case 'FoW'
-			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
-			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 			GUICtrlSetData($gui_label_farminformations, $FOW_FARM_INFORMATIONS)
 		Case 'FoW Tower of Courage'
-			GUICtrlSetData($gui_edit_characterbuilds, $RA_FOW_TOC_FARMER_SKILLBAR)
 			GUICtrlSetData($gui_label_farminformations, $FOW_TOC_FARM_INFORMATIONS)
 		Case 'Froggy'
-			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
-			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 			GUICtrlSetData($gui_label_farminformations, $FROGGY_FARM_INFORMATIONS)
 		Case 'Froggy no builds'
-			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
-			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 			GUICtrlSetData($gui_label_farminformations, $FROGGY_FARM_INFORMATIONS)
 		Case 'Gemstones'
-			GUICtrlSetData($gui_edit_characterbuilds, _ 
-				'E:'	& @TAB & $GEMSTONES_PLAYER_SKILLBAR _
-			)
-			GUICtrlSetData($gui_edit_heroesbuilds, _
-				$GEMSTONES_HERO_RAZAH_TEMPLATE & @CRLF & _
-				$GEMSTONES_HERO_GWEN_TEMPLATE & @CRLF & _
-				$GEMSTONES_HERO_XANDRA_TEMPLATE & @CRLF & _
-				$GEMSTONES_HERO_MOW_TEMPLATE & @CRLF & _
-				$GEMSTONES_HERO_DUNKORO_TEMPLATE & @CRLF & _
-				$GEMSTONES_HERO_OLIAS_TEMPLATE & @CRLF & _
-				$GEMSTONES_HERO_NORGU_TEMPLATE _
-			)
 			GUICtrlSetData($gui_label_farminformations, $GEMSTONES_FARM_INFORMATIONS)
 		Case 'Gemstone Margonite'
-			GUICtrlSetData($gui_edit_characterbuilds, _
-				'A:'	& @TAB & $AME_MARGONITE_SKILLBAR & @CRLF & _
-				'Me:'	& @TAB & $MEA_MARGONITE_SKILLBAR & @CRLF & _
-				'E:'	& @TAB & $EME_MARGONITE_SKILLBAR & @CRLF & _
-				'Ra:'	& @TAB & $RA_MARGONITE_SKILLBAR _
-			)
-			GUICtrlSetData($gui_edit_heroesbuilds, $MARGONITE_MONK_HERO_SKILLBAR)
 			GUICtrlSetData($gui_label_farminformations, $GEMSTONE_MARGONITE_FARM_INFORMATIONS)
 		Case 'Gemstone Stygian'
-			GUICtrlSetData($gui_edit_characterbuilds, _
-				'A:'	& @TAB & $AME_STYGIAN_SKILLBAR & @CRLF & _
-				'Me:'	& @TAB & $MEA_STYGIAN_SKILLBAR & @CRLF & _
-				'Ra:'	& @TAB & $RN_STYGIAN_SKILLBAR _
-			)
-			GUICtrlSetData($gui_edit_heroesbuilds, $STYGIAN_RANGER_HERO_SKILLBAR)
 			GUICtrlSetData($gui_label_farminformations, $GEMSTONE_STYGIAN_FARM_INFORMATIONS)
 		Case 'Gemstone Torment'
-			GUICtrlSetData($gui_edit_characterbuilds, $EA_TORMENT_SKILLBAR)
 			GUICtrlSetData($gui_label_farminformations, $GEMSTONE_TORMENT_FARM_INFORMATIONS)
 		Case 'Glint Challenge'
-			GUICtrlSetData($gui_edit_characterbuilds, $GLINT_MESMER_SKILLBAR_OPTIONAL)
-			GUICtrlSetData($gui_edit_heroesbuilds, _
-				$GLINT_RITU_SOUL_TWISTER_HERO_SKILLBAR & @CRLF & _
-				$GLINT_NECRO_FLESH_GOLEM_HERO_SKILLBAR & @CRLF & _
-				$GLINT_NECRO_HEXER_HERO_SKILLBAR & @CRLF & _
-				$GLINT_NECRO_BIP_HERO_SKILLBAR & @CRLF & _
-				$GLINT_MESMER_PANIC_HERO_SKILLBAR & @CRLF & _
-				$GLINT_MESMER_INEPTITUDE_HERO_SKILLBAR _
-			)
 			GUICtrlSetData($gui_label_farminformations, $GLINT_CHALLENGE_INFORMATIONS)
 		Case 'Jade Brotherhood'
-			GUICtrlSetData($gui_edit_characterbuilds, $JB_SKILLBAR)
-			GUICtrlSetData($gui_edit_heroesbuilds, $JB_HERO_SKILLBAR)
 			GUICtrlSetData($gui_label_farminformations, $JB_FARM_INFORMATIONS)
 		Case 'Kappa'
-			GUICtrlSetData($gui_edit_characterbuilds, $RA_KAPPA_FARMER_SKILLBAR)
-			GUICtrlSetData($gui_edit_heroesbuilds, $KAPPA_P1_HERO_SKILLBAR & @CRLF & $KAPPA_P2_HERO_SKILLBAR & @CRLF & $KAPPA_BIP_HERO_SKILLBAR)
 			GUICtrlSetData($gui_label_farminformations, $KAPPA_FARM_INFORMATIONS)
 		Case 'Kilroy'
 			GUICtrlSetData($gui_label_farminformations, $KILROY_FARM_INFORMATIONS)
 		Case 'Kournans'
-			GUICtrlSetData($gui_edit_characterbuilds, $ELA_KOURNANS_FARMER_SKILLBAR)
-			GUICtrlSetData($gui_edit_heroesbuilds, _
-				$R_KOURNANS_HERO_SKILLBAR & @CRLF & _
-				$RT_KOURNANS_HERO_SKILLBAR & @CRLF & _
-				$P_KOURNANS_HERO_SKILLBAR _
-			)
 			GUICtrlSetData($gui_label_farminformations, $KOURNANS_FARM_INFORMATIONS)
 		Case 'Kurzick Ferndale'
-			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
-			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 			GUICtrlSetData($gui_label_farminformations, $KURZICK_FERNDALE_INFORMATIONS)
 		Case 'Kurzick Drazach'
-			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
-			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 			GUICtrlSetData($gui_label_farminformations, $KURZICK_DRAZACH_INFORMATIONS)
 		Case 'LDOA'
 			GUICtrlSetData($gui_label_farminformations, $LDOA_INFORMATIONS)
 		Case 'Lightbringer & Sunspear'
-			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
-			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 			GUICtrlSetData($gui_label_farminformations, $LIGHTBRINGER_SUNSPEAR_FARM_INFORMATIONS)
 		Case 'Lightbringer'
-			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
-			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 			GUICtrlSetData($gui_label_farminformations, $LIGHTBRINGER_FARM_INFORMATIONS)
 		Case 'LuxonMQ'
-			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
-			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 			GUICtrlSetData($gui_label_farminformations, $LUXON_MOUNT_QINKAI_INFORMATIONS)
 		Case 'LuxonSS'
-			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
-			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 			GUICtrlSetData($gui_label_farminformations, $LUXON_SILENT_SURF_INFORMATIONS)
 		Case 'Mantids'
-			GUICtrlSetData($gui_edit_characterbuilds, $RA_MANTIDS_FARMER_SKILLBAR)
-			GUICtrlSetData($gui_edit_heroesbuilds, $MANTIDS_HERO_SKILLBAR)
 			GUICtrlSetData($gui_label_farminformations, $MANTIDS_FARM_INFORMATIONS)
 		Case 'Ministerial Commendations'
-			GUICtrlSetData($gui_edit_characterbuilds, $DW_COMMENDATIONS_FARMER_SKILLBAR)
 			GUICtrlSetData($gui_label_farminformations, $COMMENDATIONS_FARM_INFORMATIONS)
 		Case 'Ministerial Com. Sin', 'Ministerial Com. Sin no builds'
-			GUICtrlSetData($gui_edit_characterbuilds, $A_COMMENDATIONS_SIN_FARMER_SKILLBAR)
 			GUICtrlSetData($gui_label_farminformations, $COMMENDATIONS_SIN_FARM_INFORMATIONS)
 		Case 'Minotaurs'
-			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
-			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 			GUICtrlSetData($gui_label_farminformations, $MINOTAURS_FARM_INFORMATIONS)
 		Case 'Nexus Challenge'
-			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
-			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 			GUICtrlSetData($gui_label_farminformations, $NEXUS_CHALLENGE_INFORMATIONS)
 		Case 'Auto Vanquish'
-			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
-			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 			GUICtrlSetData($gui_label_farminformations, $AUTO_VANQUISH_INFORMATIONS)
 		Case 'Auto Explore'
-			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
-			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 			GUICtrlSetData($gui_label_farminformations, $AUTO_EXPLORE_INFORMATIONS)
 		Case 'Pathing Map Dump'
 			GUICtrlSetData($gui_label_farminformations, 'Reads the walkable area of the current map from the game and writes it as a text picture' & @CRLF & _
 				'to logs/pathing-<map ID>.txt (# walkable, @ you). Used by the Auto bots; run it to check the area is read right.')
 		Case 'Norn'
-			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
-			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 			GUICtrlSetData($gui_label_farminformations, $NORN_FARM_INFORMATIONS)
 		Case 'Omni Farm'
 			GUICtrlSetData($gui_label_farminformations, '')
 		Case 'NF Q8 Chest Run'
-			GUICtrlSetData($gui_edit_characterbuilds, $NFQ8_CHESTRUNNER_SKILLBAR)
 			GUICtrlSetData($gui_label_farminformations, $NFQ8_CHESTRUN_INFORMATIONS)
 		Case 'Pongmei'
-			GUICtrlSetData($gui_edit_characterbuilds, $PONGMEI_CHESTRUNNER_SKILLBAR)
 			GUICtrlSetData($gui_label_farminformations, $PONGMEI_CHESTRUN_INFORMATIONS)
 		Case 'Raptors'
-			GUICtrlSetData($gui_edit_characterbuilds, _
-				'W:' & @TAB & $WN_RAPTORS_FARMER_SKILLBAR & @CRLF & _
-				'D:' & @TAB & $DN_RAPTORS_FARMER_SKILLBAR _
-			)
-			GUICtrlSetData($gui_edit_heroesbuilds, $P_RUNNER_HERO_SKILLBAR)
 			GUICtrlSetData($gui_label_farminformations, $RAPTORS_FARM_INFORMATIONS)
 		Case 'Siege Golems'
-			GUICtrlSetData($gui_edit_characterbuilds, $SIEGE_GOLEMS_PLAYER_SKILLBAR)
-			GUICtrlSetData($gui_edit_heroesbuilds, _
-				$SIEGE_GOLEMS_OGDEN_SKILLBAR & @CRLF & _
-				$SIEGE_GOLEMS_MORGAHN_SKILLBAR _
-			)
 			GUICtrlSetData($gui_label_farminformations, $SIEGE_GOLEMS_FARM_INFORMATIONS)
 		Case 'Skale Fins'
-			GUICtrlSetData($gui_edit_characterbuilds, $SKALE_FINS_FARMER_SKILLBAR)
 			GUICtrlSetData($gui_label_farminformations, $SKALE_FINS_FARM_INFORMATIONS)
 		Case 'Skrees'
-			GUICtrlSetData($gui_edit_characterbuilds, $SKREES_FARMER_SKILLBAR)
-			GUICtrlSetData($gui_edit_heroesbuilds, _
-				$SKREES_RANGER_HERO_SKILLBAR & @CRLF & _
-				$SKREES_PARAGON_HERO_SKILLBAR _
-			)
 			GUICtrlSetData($gui_label_farminformations, $SKREES_FARM_INFORMATIONS)
 		Case 'SoO', 'SoO Celerity', 'SoO Celerity + Armor', 'SoO Celerity + Armor no builds', 'SoO Celerity no builds', 'SoO no builds', 'SoO no builds Celerity last level'
-			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
-			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 			GUICtrlSetData($gui_label_farminformations, $SOO_FARM_INFORMATIONS)
 		Case 'Spirit Slaves'
-			GUICtrlSetData($gui_edit_characterbuilds, $SPIRIT_SLAVES_RITUALIST_SKILLBAR)
 			GUICtrlSetData($gui_label_farminformations, $SPIRIT_SLAVES_FARM_INFORMATIONS)
 		Case 'Spirit Slaves Sin'
-			GUICtrlSetData($gui_edit_characterbuilds, $SSS_SIN_SKILLBAR)
 			GUICtrlSetData($gui_label_farminformations, $SSS_FARM_INFORMATIONS)
 		Case 'Sunspear Armor'
-			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
-			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 			GUICtrlSetData($gui_label_farminformations, $SUNSPEAR_ARMOR_FARM_INFORMATIONS)
 		Case 'Tasca'
-			GUICtrlSetData($gui_edit_characterbuilds, _
-				'D:'	& @TAB & $TASCA_DERVISH_CHESTRUNNER_SKILLBAR & @CRLF & _
-				'A:'	& @TAB & $TASCA_ASSASSIN_CHESTRUNNER_SKILLBAR & @CRLF & _
-				'Me:'	& @TAB & $TASCA_MESMER_CHESTRUNNER_SKILLBAR & @CRLF & _
-				'E:'	& @TAB & $TASCA_ELEMENTALIST_CHESTRUNNER_SKILLBAR & @CRLF & _
-				'Mo:'	& @TAB & $TASCA_MONK_CHESTRUNNER_SKILLBAR & @CRLF & _
-				'N:'	& @TAB & $TASCA_NECROMANCER_CHESTRUNNER_SKILLBAR & @CRLF & _
-				'Rt:'	& @TAB & $TASCA_RITUALIST_CHESTRUNNER_SKILLBAR _
-			)
 			GUICtrlSetData($gui_label_farminformations, $TASCA_CHESTRUN_INFORMATIONS)
 		Case 'Tunnels Forsaken'
-		 	GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
-		 	GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 		 	GUICtrlSetData($gui_label_farminformations, $TUNNELS_OF_THE_FORSAKEN_FARM_INFORMATIONS)
 		Case 'Underworld'
-			GUICtrlSetData($gui_edit_characterbuilds, 'Specialized builds:' & @CRLF & _
-				@TAB & $RTA_UNDERWORLD_FARMER_SKILLBAR & @CRLF & _
-				@TAB & $ART_UNDERWORLD_FARMER_SKILLBAR & @CRLF & _
-				'Or' & $generalCharacterSetup)
-			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 			GUICtrlSetData($gui_label_farminformations, $UNDERWORLD_FARM_INFORMATIONS)
 		Case 'UnderworldPantheon'
-			GUICtrlSetData($gui_edit_characterbuilds, _
-				'A:'	& @TAB & $UW_PANTHEON_A_SKILLBAR & @CRLF & _
-				'E:'	& @TAB & $UW_PANTHEON_E_SKILLBAR & @CRLF & _
-				'D:'	& @TAB & $UW_PANTHEON_D_SKILLBAR & @CRLF & _
-				'Me:'	& @TAB & $UW_PANTHEON_ME_SKILLBAR & @CRLF & _
-				'Mo:'	& @TAB & $UW_PANTHEON_MO_SKILLBAR & @CRLF & _
-				'N:'	& @TAB & $UW_PANTHEON_N_SKILLBAR & @CRLF & _
-				'P:'	& @TAB & $UW_PANTHEON_P_SKILLBAR & @CRLF & _
-				'Ra:'	& @TAB & $UW_PANTHEON_RA_SKILLBAR & @CRLF & _
-				'RT:'	& @TAB & $UW_PANTHEON_RT_SKILLBAR & @CRLF & _
-				'W:'	& @TAB & $UW_PANTHEON_W_SKILLBAR _
-			)
 			GUICtrlSetData($gui_label_farminformations, $UNDERWORLD_FARM_PANTHEON_INFORMATIONS)
 		Case 'UW Chamber Traps'
-			GUICtrlSetData($gui_edit_characterbuilds, 'Ra:' & @TAB & $UWCT_SKILLBAR)
 			GUICtrlSetData($gui_label_farminformations, $UWCT_FARM_INFORMATIONS)
 		Case 'Vaettirs'
-			GUICtrlSetData($gui_edit_characterbuilds, $AME_VAETTIRS_FARMER_SKILLBAR & @CRLF & _
-				$MEA_VAETTIRS_FARMER_SKILLBAR & @CRLF & $MOA_VAETTIRS_FARMER_SKILLBAR & @CRLF & $EME_VAETTIRS_FARMER_SKILLBAR)
 			GUICtrlSetData($gui_label_farminformations, $VAETTIRS_FARM_INFORMATIONS)
 		Case 'Varajar Berserkers'
-			GUICtrlSetData($gui_edit_characterbuilds, $VARAJAR_BERSERKERS_SKILLBAR)
-			GUICtrlSetData($gui_edit_heroesbuilds, $VARAJAR_MARGRID_SKILLBAR & @CRLF & $VARAJAR_MORGAHN_SKILLBAR)
 			GUICtrlSetData($gui_label_farminformations, $VARAJAR_BERSERKERS_FARM_INFORMATIONS)
 		Case 'Zodiac'
-			GUICtrlSetData($gui_edit_characterbuilds, $RA_ZODIAC_FARMER_SKILLBAR)
-			GUICtrlSetData($gui_edit_heroesbuilds, $ZODIAC_HERO_SKILLBAR)
 			GUICtrlSetData($gui_label_farminformations, $ZODIAC_FARM_INFORMATIONS)
 		Case 'Vanguard'
-			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
-			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 			GUICtrlSetData($gui_label_farminformations, $VANGUARD_TITLE_FARM_INFORMATIONS)
 		Case 'Voltaic'
-			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
-			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 			GUICtrlSetData($gui_label_farminformations, $VOLTAIC_FARM_INFORMATIONS)
 		Case 'Voltaic no builds'
-			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
-			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 			GUICtrlSetData($gui_label_farminformations, $VOLTAIC_FARM_INFORMATIONS)
 		Case 'Voltaic no builds Celerity'
-			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
-			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 			GUICtrlSetData($gui_label_farminformations, $VOLTAIC_FARM_INFORMATIONS & @CRLF & 'This variant always pops Essence of Celerity in the dungeon, ignoring the consumables checkbox.')
 		Case 'Voltaic no builds Armor'
-			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
-			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 			GUICtrlSetData($gui_label_farminformations, $VOLTAIC_FARM_INFORMATIONS & @CRLF & 'This variant always pops Armor of Salvation in the dungeon, ignoring the consumables checkbox.')
 		Case 'Voltaic no builds Grail'
-			GUICtrlSetData($gui_edit_characterbuilds, $generalCharacterSetup)
-			GUICtrlSetData($gui_edit_heroesbuilds, $generalHeroesSetup)
 			GUICtrlSetData($gui_label_farminformations, $VOLTAIC_FARM_INFORMATIONS & @CRLF & 'This variant always pops Grail of Might in the dungeon, ignoring the consumables checkbox.')
 		Case 'War Supply Keiran'
 			GUICtrlSetData($gui_label_farminformations, $WAR_SUPPLY_KEIRAN_INFORMATIONS)
@@ -1985,16 +1798,16 @@ Func UpdateRecordedBotDescription($filePath)
 		Return
 	EndIf
 	Local $party = ActionValue($header, 'party', Null)
-	GUICtrlSetData($gui_edit_characterbuilds, ActionValue($party, 'player_build', ''))
+	Local $playerBuild = ActionValue($party, 'player_build', '')
+	If $playerBuild <> '' Then AddPlayerBuild($playerBuild)
 	Local $heroes = ActionValue($party, 'heroes', Null)
-	Local $heroBuilds = ''
 	If IsArray($heroes) Then
 		For $i = 0 To UBound($heroes) - 1
 			Local $hero = $heroes[$i]
-			$heroBuilds &= ActionValue($hero, 'name', '?') & ':' & @TAB & ActionValue($hero, 'build', '') & @CRLF
+			AddHeroBuild(ActionValue($hero, 'name', '?'), ActionValue($hero, 'build', ''))
 		Next
 	EndIf
-	GUICtrlSetData($gui_edit_heroesbuilds, $heroBuilds)
+	RefreshBuildsPage()
 	GUICtrlSetData($gui_label_farminformations, $RECORDED_BOT_INFORMATIONS & @CRLF & @CRLF & RecordingDetails($header))
 EndFunc
 

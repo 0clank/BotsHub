@@ -145,6 +145,8 @@ Opt('MustDeclareVars', True)
 #include 'src/vanquishes/LuxonSilentSurf.au3'
 #include 'src/vanquishes/Norn.au3'
 #include 'src/vanquishes/Vanguard.au3'
+
+#include 'lib/BotsHub-Builds-Catalog.au3'
 #EndRegion Includes
 
 #Region Variables
