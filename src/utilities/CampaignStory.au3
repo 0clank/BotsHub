@@ -464,6 +464,15 @@ Func CampaignStoryEnterMap()
 	If $campaign_story_map == $mapID And $pathing_map_id == $mapID And $pathing_map_type == $type Then Return True
 	$campaign_story_map = $mapID
 	; Read again even when it is known: exits may have been opened
+	If Not CampaignStoryLoadWalkable() Then Return False
+	$campaign_story_wipes = 0
+	If $type == $ID_EXPLORABLE Then UseSummoningStone()
+	Return True
+EndFunc
+
+
+;~ Read the walkable area of the current map and get the engine of the Auto bots ready for it
+Func CampaignStoryLoadWalkable()
 	If Not PathingLoadMap(True) Then Return False
 	PathingUnblockAll()
 	$auto_sweep_hunt_foes = False
@@ -471,8 +480,6 @@ Func CampaignStoryEnterMap()
 	$auto_sweep_cartography = False
 	$auto_sweep_name = 'Campaign'
 	AutoSweepReset()
-	$campaign_story_wipes = 0
-	If $type == $ID_EXPLORABLE Then UseSummoningStone()
 	Return True
 EndFunc
 
@@ -656,14 +663,40 @@ Func CampaignStoryWalk($x, $y, $fight)
 	If $target == -1 Then $target = PathingNearestWalkableCell($x, $y, Ceiling(($PATHING_EXIT_RADIUS + 200) / $pathing_cell))
 	If $target == -1 Or Not PathingIsReached($target) Then
 		; Maybe because of the places blocked after getting stuck, or behind a door about to open
-		PathingUnblockAll()
-		CampaignStoryWait(3000)
-		Return $AUTO_SWEEP_WALK_STUCK
+		Local $blocked = PathingUnblockAll()
+		If $blocked == 0 And PathingSignature() <> $pathing_signature And Not CampaignStoryHasLeft() Then
+			Info('The walkable area of the map changed, reading it again')
+			; Wipes in this map still count
+			Local $wipes = $auto_sweep_wipes
+			CampaignStoryLoadWalkable()
+			$auto_sweep_wipes = $wipes
+			Return $AUTO_SWEEP_WALK_STUCK
+		EndIf
+		; The spot itself may be cut off (behind a counter, on a platform): the nearest one with a way to it does
+		$target = $blocked == 0 ? CampaignStoryNearestReached($x, $y, $CAMPAIGN_STORY_FIND_RANGE) : -1
+		If $target == -1 Then
+			CampaignStoryWait(3000)
+			Return $AUTO_SWEEP_WALK_STUCK
+		EndIf
 	EndIf
 	Local $path = PathingPathTo($target)
 	Local $result = $fight ? AutoSweepWalkPath($path, -1, 0) : CampaignStoryRunPath($path)
 	If $result == $AUTO_SWEEP_WALK_STUCK Then AutoSweepBlockAhead()
 	Return $result
+EndFunc
+
+
+;~ Cell reached by the last search nearest to a point, -1 when there is none within the range
+Func CampaignStoryNearestReached($x, $y, $range)
+	Local $nearest = -1, $nearestDistance = $range
+	For $i = 0 To $pathing_order_count - 1
+		Local $cell = $pathing_order[$i]
+		Local $distance = ComputeDistance(PathingCellX($cell), PathingCellY($cell), $x, $y)
+		If $distance >= $nearestDistance Then ContinueLoop
+		$nearest = $cell
+		$nearestDistance = $distance
+	Next
+	Return $nearest
 EndFunc
 
 
@@ -827,10 +860,22 @@ Func CampaignStoryWaitNPC($action, $duration = $CAMPAIGN_STORY_FIND_MS)
 EndFunc
 
 
-;~ Walk next to an agent: by the walkable area when it is far, then straight to it
+;~ Walk next to an agent: by the walkable area when it is far, then straight to it. Fails when it is still far away
 Func CampaignStoryApproach($agent)
-	If GetDistance(GetMyAgent(), $agent) < 600 Then Return $SUCCESS
-	Return CampaignStoryGoTo(DllStructGetData($agent, 'X'), DllStructGetData($agent, 'Y'))
+	Local $x = DllStructGetData($agent, 'X'), $y = DllStructGetData($agent, 'Y')
+	If CampaignStoryDistance($x, $y) < 600 Then Return $SUCCESS
+	Return CampaignStoryReach($x, $y)
+EndFunc
+
+
+;~ Go to a point to do something there. Fails when the player is still too far away for that
+Func CampaignStoryReach($x, $y, $fight = True)
+	Local $result = CampaignStoryGoTo($x, $y, $fight)
+	If $runtime_status <> 'RUNNING' Then Return $PAUSE
+	If $result == $SUCCESS Or CampaignStoryHasLeft() Then Return $SUCCESS
+	If Not IsPlayerDead() And CampaignStoryDistance($x, $y) < $CAMPAIGN_STORY_FIND_RANGE Then Return $SUCCESS
+	Warn('Did not get to (' & Round($x) & ', ' & Round($y) & '), still ' & Round(CampaignStoryDistance($x, $y)) & ' away')
+	Return $FAIL
 EndFunc
 
 
@@ -855,7 +900,11 @@ EndFunc
 Func CampaignStoryTalk($action)
 	If MapExists($action, 'at') Then
 		Local $at = CampaignStoryPoint($action['at'])
-		If CampaignStoryDistance($at[0], $at[1]) > 600 Then CampaignStoryGoTo($at[0], $at[1])
+		If CampaignStoryDistance($at[0], $at[1]) > 600 Then
+			; No talking from afar: the way to the NPC comes first
+			Local $reached = CampaignStoryReach($at[0], $at[1])
+			If $reached <> $SUCCESS Then Return $reached
+		EndIf
 		If CampaignStoryHasLeft() Then Return $SUCCESS
 	EndIf
 	Local $wantsBundle = ActionValue($action, 'expect', '') == 'bundle'
@@ -888,8 +937,13 @@ Func CampaignStoryTalk($action)
 			Return $FAIL
 		EndIf
 		$tried[String(DllStructGetData($agent, 'ID'))] = True
-		CampaignStoryApproach($agent)
+		Local $approached = CampaignStoryApproach($agent)
 		If CampaignStoryHasLeft() Then Return $SUCCESS
+		If $approached <> $SUCCESS Then
+			; Another NPC around may give it
+			If $wantsBundle And $approached == $FAIL Then ContinueLoop
+			Return $approached
+		EndIf
 		CampaignRecorderTalk($key)
 		DialogOffersReset()
 		GoToNPC($agent)
@@ -1005,8 +1059,9 @@ Func CampaignStoryTalkQuest($action)
 		If $runtime_status <> 'RUNNING' Then Return False
 		Local $agent = CampaignStoryFindNPC($action)
 		If $agent == Null Then ExitLoop
-		CampaignStoryApproach($agent)
+		Local $approached = CampaignStoryApproach($agent)
 		If CampaignStoryHasLeft() Then Return True
+		If $approached <> $SUCCESS Then ExitLoop
 		CampaignRecorderTalk(CampaignStoryTalkKey($action))
 		DialogOffersReset()
 		GoToNPC($agent)
@@ -1201,7 +1256,10 @@ EndFunc
 ;~ Use the object (lever, gate, chest, shrine) nearest to a point
 Func CampaignStoryUse($action)
 	Local $at = CampaignStoryPoint($action['at'])
-	If CampaignStoryDistance($at[0], $at[1]) > 400 Then CampaignStoryGoTo($at[0], $at[1], Not ActionValue($action, 'run', False))
+	If CampaignStoryDistance($at[0], $at[1]) > 400 Then
+		Local $reached = CampaignStoryReach($at[0], $at[1], Not ActionValue($action, 'run', False))
+		If $reached <> $SUCCESS Then Return $reached
+	EndIf
 	If CampaignStoryHasLeft() Then Return $SUCCESS
 	Local $timer = TimerInit()
 	While $runtime_status == 'RUNNING' And TimerDiff($timer) < 10000

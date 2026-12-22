@@ -41,6 +41,9 @@ All steps of EotN (`0001` to `0029`) are made this way. Same file names, same pr
 `start` is the map ID of the outpost the step starts in. A step that fails, or whose party is sent back to town, starts over
 (3 tries). Arriving in another outpost is remembered: the step goes on from there.
 
+Points can be far away: the bot searches the way there on the walkable area of the map first. A `talk` or `use` whose place
+cannot be reached fails, it is not tried from afar.
+
 A `talk` that does nothing is done 3 times. Then the bot chooses what looks like a quest among the dialogs the NPC offers, the
 quest of the step first. If that does nothing either the run is cancelled, because the quest cannot go on: the step is not
 started over. An `optional` talk is left out instead.

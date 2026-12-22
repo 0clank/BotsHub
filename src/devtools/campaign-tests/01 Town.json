@@ -1,0 +1,21 @@
+{
+	"format": "BotsHub campaign step",
+	"version": 1,
+	"name": "Town",
+	"note": "Far, wrong and unreachable places in Gunnar's Hold",
+	"start": 644,
+	"actions": [
+		{"do": "talk", "note": "Talk to an NPC across the town", "at": [24078, -7512], "dialogs": [], "end": [24164, -7541], "within": 400},
+		{"do": "route", "note": "Walk most of the way to the gate", "points": [[17888, -6634]], "end": [17888, -6634], "within": 400},
+		{"do": "talk", "note": "Talk to an NPC whose point is 1000 off", "at": [24900, -8200], "model": 6404, "dialogs": [], "end": [24164, -7541], "within": 400},
+		{"do": "route", "note": "Leave out a point outside of the map", "points": [[20500, -6850], [100000, 100000], [17888, -6634]], "end": [17888, -6634], "within": 400},
+		{"do": "run", "note": "Walk within sight of the NPC", "points": [[20500, -6850]], "end": [20500, -6850], "within": 400},
+		{"do": "talk", "note": "Talk to an NPC known by its model only", "model": 6404, "dialogs": [], "end": [24164, -7541], "within": 400},
+		{"do": "talk", "note": "Talk to an NPC that does not exist", "at": [24078, -7512], "model": 99999, "dialogs": [], "optional": true, "result": "fail"},
+		{"do": "talk", "note": "Talk to an NPC on the other side of the gate", "at": [9827, 416], "dialogs": [], "result": "fail"},
+		{"do": "use", "note": "Use an object on the other side of the gate", "at": [9827, 416], "result": "fail"},
+		{"do": "route", "note": "Route with no point that can be reached", "points": [[9827, 416]], "result": "fail"},
+		{"do": "exit", "note": "Take an exit that is on the other side of the gate", "at": [-26333, 11242], "map": 513, "result": "fail"},
+		{"do": "talk", "note": "Still find the way after all that", "at": [24078, -7512], "dialogs": [], "end": [24164, -7541], "within": 400}
+	]
+}

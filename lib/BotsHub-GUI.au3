@@ -100,6 +100,7 @@ Opt('GUICloseOnESC', False)
 #include '../src/utilities/RecordedBots.au3'
 #include '../src/utilities/Follower.au3'
 #include '../src/utilities/OmniFarmer.au3'
+#include '../src/utilities/CampaignTests.au3'
 #include '../src/utilities/TestSuite.au3'
 #include '../src/auto/AutoSweep.au3'
 #include '../src/auto/AutoVanquish.au3'
@@ -1815,6 +1816,8 @@ Func UpdateFarmDescription($farm)
 			GUICtrlSetData($gui_label_farminformations, $VANQUISHER_INFORMATIONS)
 		Case 'Cartographer', 'Cartographer Prophecies', 'Cartographer Factions', 'Cartographer Nightfall', 'Cartographer EotN', 'Cartographer + Vanquish', 'Cartographer + Vanquish Prophecies', 'Cartographer + Vanquish Factions', 'Cartographer + Vanquish Nightfall', 'Cartographer + Vanquish EotN'
 			GUICtrlSetData($gui_label_farminformations, $CARTOGRAPHER_INFORMATIONS)
+		Case 'Campaign Tests'
+			GUICtrlSetData($gui_label_farminformations, $CAMPAIGN_TESTS_INFORMATIONS)
 		Case 'Pathing Map Dump'
 			GUICtrlSetData($gui_label_farminformations, 'Reads the walkable area of the current map from the game and writes it as a text picture' & @CRLF & _
 				'to logs/pathing-<map ID>.txt (# walkable, @ you). Used by the Auto bots; run it to check the area is read right.')

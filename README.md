@@ -168,6 +168,7 @@ being played (or the next one), and a bar shows how much of the campaign is done
 **EotN** comes with its whole storyline, from Kaineng Center to the Great Destroyer (steps 1 to 29). These steps are
 written instead of recorded: they find their way on the map and use the party of the Team tab, in normal mode.
 The format is described in `src/campaign/README.md`, to change them or write others.
+**Dev tools > Campaign Tests** plays a small fake campaign (`src/devtools/campaign-tests`) that checks how these steps find their way.
 
 When a dialog does not work, tick **Debug log** in the Options tab: each run then writes a file in `logs/runs` with the console,
 the maps, every dialog window with all the options it offers, and the dialogs sent. A dialog the NPC did not offer is marked

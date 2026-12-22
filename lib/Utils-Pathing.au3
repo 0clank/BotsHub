@@ -62,10 +62,20 @@ Global Const $PATHING_SAME_EXIT = 600
 ; Model file ids of the travel portal props (from GWToolbox, Pathing.cpp IsTravelPortal)
 Global Const $PATHING_TRAVEL_PORTAL_MODELS[] = [0x4E6B2, 0x3C5AC, 0xA825, 0xE723, 0x858B, 0x28DA0, 0x1C533, 0x5E77A]
 Global Const $PATHING_MAX_PROPS = 100000
+; While a map loads, the walkable area in memory is still the one of the map left, or half of it: it is only used once it
+; stayed the same for this long, and it is waited for at most this long
+Global Const $PATHING_STABLE_MS = 1500
+Global Const $PATHING_READ_TIMEOUT_MS = 20000
+; Times the grid is built again because the walkable area changed in the meantime
+Global Const $PATHING_MAX_BUILDS = 3
 
 Global $pathing_map_id = -1
 ; Mission outposts have the same map ID as their mission: the map type tells them apart
 Global $pathing_map_type = -1
+; What the grid was built from, see PathingSignature
+Global $pathing_signature = ''
+; False when parts of the walkable area could not be read, or when none of its planes are joined
+Global $pathing_read_complete = False
 Global $pathing_cell = $PATHING_CELL_SIZE
 Global $pathing_min_x = 0
 Global $pathing_min_y = 0
@@ -130,14 +140,21 @@ Func PathingLoadMap($force = False)
 	$pathing_map_id = -1
 	$pathing_walkable_count = 0
 
-	Local $trapezoids, $planes, $links
-	If Not PathingReadMap($trapezoids, $planes, $links) Then
-		Error('Could not read the walkable area of ' & PathingMapName($mapID))
-		Return False
-	EndIf
-	Local $timer = TimerInit()
-	PathingBuildGrid($trapezoids, $planes, $links)
-	PathingMarkExits(PathingReadExits())
+	Local $trapezoids, $planes, $links, $timer
+	For $build = 1 To $PATHING_MAX_BUILDS
+		If Not PathingReadLoadedMap($trapezoids, $planes, $links) Then
+			Error('Could not read the walkable area of ' & PathingMapName(GetMapID()))
+			Return False
+		EndIf
+		$mapID = GetMapID()
+		$mapType = GetMapType()
+		$timer = TimerInit()
+		PathingBuildGrid($trapezoids, $planes, $links)
+		PathingMarkExits(PathingReadExits())
+		; Building takes seconds: the map may have finished loading only now
+		If PathingSignature() == $pathing_signature Then ExitLoop
+		If $build < $PATHING_MAX_BUILDS Then Info('The map was still loading, reading its walkable area again')
+	Next
 	$pathing_map_id = $mapID
 	$pathing_map_type = $mapType
 	Info('Walkable area of ' & PathingMapName($mapID) & ': ' & $pathing_trapezoid_count & ' trapezoids on ' & $pathing_planes & ' plane(s), ' _
@@ -145,6 +162,54 @@ Func PathingLoadMap($force = False)
 		& $pathing_walkable_count & ' walkable cells (' & $pathing_overlap_count & ' over or under another plane), ' & UBound($pathing_exits) _
 		& ' map exit(s) kept away from, built in ' & Round(TimerDiff($timer)) & ' ms')
 	Return True
+EndFunc
+
+
+;~ Reads the walkable area once the map is loaded: when it no longer changes and is complete. Uses what there is when the
+;~ time is up. Returns False when nothing could be read.
+Func PathingReadLoadedMap(ByRef $trapezoids, ByRef $planes, ByRef $links)
+	Local $timer = TimerInit(), $stableTimer = TimerInit()
+	Local $signature = PathingSignature()
+	While TimerDiff($timer) < $PATHING_READ_TIMEOUT_MS
+		Sleep(250)
+		Local $current = PathingSignature()
+		If $current == '' Or $current <> $signature Then
+			$signature = $current
+			$stableTimer = TimerInit()
+			ContinueLoop
+		EndIf
+		If TimerDiff($stableTimer) < $PATHING_STABLE_MS Then ContinueLoop
+		$pathing_signature = $signature
+		If PathingReadMap($trapezoids, $planes, $links) And $pathing_read_complete Then Return True
+		$stableTimer = TimerInit()
+	WEnd
+	$pathing_signature = PathingSignature()
+	If Not PathingReadMap($trapezoids, $planes, $links) Then Return False
+	Warn('The walkable area of the map is not complete, some places may not be reached')
+	Return True
+EndFunc
+
+
+;~ Tells walkable areas apart: the map, and where the trapezoids and portals of each plane are in memory. Empty while there is none
+Func PathingSignature()
+	If GetMapType() == $ID_LOADING Then Return ''
+	Local $processHandle = GetProcessHandle()
+	Local $offset[] = [0, 0x18, 0x14, 0x74, 0, 0x18]
+	Local $result = MemoryReadPtr($processHandle, $base_address_ptr, $offset, 'ptr')
+	Local $address = Number($result[1])
+	$offset[5] = 0x20
+	$result = MemoryReadPtr($processHandle, $base_address_ptr, $offset)
+	Local $count = Number($result[1])
+	If $address == 0 Or $count <= 0 Or $count > $PATHING_MAX_PLANES Then Return ''
+	Local $headers = DllStructCreate('dword[' & ($count * 21) & ']')
+	If Not PathingReadMemory($processHandle, $address, $headers) Then Return ''
+	Local $signature = GetMapID() & '|' & GetMapType() & '|' & $address & '|' & $count
+	For $i = 0 To $count - 1
+		For $field In StringSplit('6,7,16,17', ',', 2)
+			$signature &= '|' & DllStructGetData($headers, 1, $i * 21 + Number($field))
+		Next
+	Next
+	Return $signature
 EndFunc
 
 
@@ -282,6 +347,7 @@ EndFunc
 Func PathingReadMap(ByRef $trapezoids, ByRef $planes, ByRef $links)
 	$pathing_planes = 0
 	$pathing_portal_count = 0
+	$pathing_read_complete = False
 	Local $processHandle = GetProcessHandle()
 	; GameContext -> MapContext -> PathContext -> MapStaticData -> pathing maps array
 	Local $offset[] = [0, 0x18, 0x14, 0x74, 0, 0x18]
@@ -329,6 +395,7 @@ Func PathingReadMap(ByRef $trapezoids, ByRef $planes, ByRef $links)
 		$totalPortals = 0
 	EndIf
 
+	Local $complete = True
 	; Trapezoids and their neighbours on the same plane
 	Local $coordinates[$total][6], $plane[$total]
 	Local $pairs[4096], $pairCount = 0
@@ -341,6 +408,7 @@ Func PathingReadMap(ByRef $trapezoids, ByRef $planes, ByRef $links)
 		Local $buffer = DllStructCreate('dword[' & ($count * 12) & ']')
 		If Not PathingReadMemory($processHandle, $trapezoidAddress[$i], $buffer) Then
 			; Not usable
+			$complete = False
 			For $t = 0 To $count - 1
 				$coordinates[$firstTrapezoid[$i] + $t][0] = $PATHING_MAX_COORDINATE
 			Next
@@ -418,6 +486,8 @@ Func PathingReadMap(ByRef $trapezoids, ByRef $planes, ByRef $links)
 		Next
 	EndIf
 
+	If $totalPortals > 0 And $pathing_portal_count == 0 Then $complete = False
+	$pathing_read_complete = $complete
 	ReDim $pairs[$pairCount]
 	$trapezoids = $coordinates
 	$planes = $plane

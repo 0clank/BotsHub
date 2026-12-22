@@ -129,6 +129,7 @@ Opt('MustDeclareVars', True)
 #include 'src/utilities/Follower.au3'
 #include 'src/utilities/BoneBuyer.au3'
 #include 'src/utilities/BuyAll.au3'
+#include 'src/utilities/CampaignTests.au3'
 #include 'src/utilities/ConsetBuyer.au3'
 #include 'src/utilities/DustBuyer.au3'
 #include 'src/utilities/FeatherBuyer.au3'
@@ -709,6 +710,7 @@ Func FillFarmMap()
 	AddFarmToFarmMap(	'Tonic Spammer',				AutomaticTonicConsumer,			5,					30 * 60 * 1000)
 	AddFarmToFarmMap(	'Tests',						RunTests,						0,					2 * 60 * 1000)
 	AddFarmToFarmMap(	'Test Suite',					RunTestSuite,					0,					5 * 60 * 1000)
+	AddFarmToFarmMap(	'Campaign Tests',				CampaignTestsFarm,				0,					$CAMPAIGN_TESTS_DURATION)
 	AddFarmToFarmMap(	'Pathing Map Dump',				AutoSweepDumpPathingFarm,	0,					2 * 60 * 1000)
 	AddFarmToFarmMap(	'Dump Party Builds',			DumpPartyBuilds,				0,					2 * 60 * 1000)
 	RegisterRecordedBots()

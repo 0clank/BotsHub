@@ -1,0 +1,17 @@
+{
+	"format": "BotsHub campaign step",
+	"version": 1,
+	"name": "Loading",
+	"note": "Finding the way right after each kind of map change",
+	"start": 642,
+	"actions": [
+		{"do": "exit", "note": "On foot from a town to an area", "at": [1522, 464], "map": 499},
+		{"do": "route", "note": "Far point right after loading", "points": [[2382, 3421]], "end": [2382, 3421], "within": 400},
+		{"do": "travel", "note": "From an area to a town", "map": 644},
+		{"do": "talk", "note": "Far NPC right after loading", "at": [24078, -7512], "dialogs": [], "end": [24164, -7541], "within": 400},
+		{"do": "exit", "note": "Out of the gate", "at": [15193, -6387], "map": 548},
+		{"do": "run", "note": "Point outside of the gate", "points": [[14546, -6043]], "end": [14546, -6043], "within": 400},
+		{"do": "exit", "note": "Back in through the gate", "at": [15578, -6548], "map": 644},
+		{"do": "talk", "note": "Far NPC after coming back on foot", "at": [24078, -7512], "dialogs": [], "end": [24164, -7541], "within": 400}
+	]
+}

@@ -163,6 +163,7 @@ Global Const $BOT_CATALOG_TABLE[][4] = [ _
 	['Utilities', 'Tonic Spammer', '', 'Tonic Spammer'], _
 	['Dev tools', 'Action Recorder', '', 'Action Recorder'], _
 	['Dev tools', 'Action Playback', '', 'Action Playback'], _
+	['Dev tools', 'Campaign Tests', '', 'Campaign Tests'], _
 	['Dev tools', 'Manual Mode', '', 'Manual Mode'], _
 	['Dev tools', 'Dump Party Builds', '', 'Dump Party Builds'], _
 	['Dev tools', 'Pathing Map Dump', '', 'Pathing Map Dump'], _
