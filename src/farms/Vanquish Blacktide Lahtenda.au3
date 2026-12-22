@@ -217,7 +217,7 @@ Func VanquishBTRunLoop()
 			$vanqbt_contact_timer = TimerInit()
 			$foe_x = DllStructGetData($foe, 'X')
 			$foe_y = DllStructGetData($foe, 'Y')
-			MoveAggroAndKillInRange($foe_x, $foe_y, 'vanquish kill', $VANQBT_COMBAT_RANGE)
+			VanquishMoveAggroAndKillInRange($foe_x, $foe_y, 'vanquish kill', $VANQBT_COMBAT_RANGE)
 			PickUpItems()
 			FindAndOpenChests()
 		Else

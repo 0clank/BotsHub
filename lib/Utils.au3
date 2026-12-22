@@ -1149,6 +1149,14 @@ $default_move_aggro_kill_options['fightDuration']		= 60000
 $default_move_aggro_kill_options['killMethod']			= UseSkillSequentially
 $default_move_aggro_kill_options['movementRoutine']		= Null
 $default_move_aggro_kill_options['shouldPickItem']		= Null
+; [x, y, range]: foes further than range from that point are left alone, so fleeing foes are not chased. Null for no limit
+$default_move_aggro_kill_options['leash']				= Null
+; MoveAggroAndKill sets the leash around its path, unless foes that run away must be chased (vanquishes)
+$default_move_aggro_kill_options['chaseFoes']			= False
+; Foes further than the fight range plus this from the path are left alone by MoveAggroAndKill
+Global Const $MOVE_LEASH_MARGIN							= 500
+; Leash of the current fight, for IsWithinFightLeash
+Global $fight_leash										= Null
 
 Global $flag_move_aggro_kill_options					= CloneMap($default_move_aggro_kill_options)
 $flag_move_aggro_kill_options['flagHeroesOnFight']		= True
@@ -1190,6 +1198,15 @@ Func MoveAggroAndKillInRange($x, $y, $log = '', $range = $WIDE_PLAYER_AGGRO_RANG
 EndFunc
 
 
+;~ Version for vanquishes: every foe has to die, so the ones that run away are chased
+Func VanquishMoveAggroAndKillInRange($x, $y, $log = '', $range = $WIDE_PLAYER_AGGRO_RANGE, $options = $default_move_aggro_kill_options)
+	; This effectively copies the map - small price to pay
+	$options['fightRange']	= $range
+	$options['chaseFoes']	= True
+	Return MoveAggroAndKill($x, $y, $log, $options)
+EndFunc
+
+
 ;~ Version to specify fight range as parameter instead of in options map and also flag heroes before fights
 Func FlagMoveAggroAndKillInRange($x, $y, $log = '', $range = $WIDE_PLAYER_AGGRO_RANGE, $options = $flag_move_aggro_kill_options)
 	; This effectively copies the map - small price to pay
@@ -1220,7 +1237,25 @@ Func LootTrappedAreaSafely()
 EndFunc
 
 
+;~ Leash of a walk from a start to a destination: [x, y, range] around the point of the straight path reached so far.
+;~ $progress, from 0 (start) to 1 (destination), never goes down: a foe running back along the path is not followed
+Func ComputePathLeash($me, $startX, $startY, $x, $y, $fightRange, ByRef $progress)
+	Local $myX = DllStructGetData($me, 'X'), $myY = DllStructGetData($me, 'Y')
+	Local $pathX = $x - $startX, $pathY = $y - $startY
+	Local $squaredLength = $pathX ^ 2 + $pathY ^ 2
+	If $squaredLength > 0 Then $progress = _Min(1, _Max($progress, (($myX - $startX) * $pathX + ($myY - $startY) * $pathY) / $squaredLength))
+	Local $leash[3] = [$startX + $progress * $pathX, $startY + $progress * $pathY, $fightRange + $MOVE_LEASH_MARGIN]
+	; Player far away from the path (long way around, resurrected elsewhere): fight around the player
+	If ComputeDistance($myX, $myY, $leash[0], $leash[1]) > $leash[2] + $fightRange Then
+		$leash[0] = $myX
+		$leash[1] = $myY
+	EndIf
+	Return $leash
+EndFunc
+
+
 ;~ Clear a zone around the coordinates provided
+;~ Foes that run away from the path are not chased, unless the chaseFoes or priorityTargeting options are set
 Func MoveAggroAndKill($x, $y, $log = '', $options = $default_move_aggro_kill_options)
 	Local $openChests			= $options['openChests'] <> Null ?			$options['openChests'] : True
 	Local $chestOpenRange		= $options['chestOpenRange'] <> Null ?		$options['chestOpenRange'] : $RANGE_SPIRIT
@@ -1239,6 +1274,9 @@ Func MoveAggroAndKill($x, $y, $log = '', $options = $default_move_aggro_kill_opt
 	Local $target
 	Local $chest
 	Local $me = GetMyAgent()
+	Local $useLeash = $options['chaseFoes'] <> True And $options['priorityTargeting'] <> True
+	Local $startX = DllStructGetData($me, 'X'), $startY = DllStructGetData($me, 'Y')
+	Local $progress = 0
 	Local $fightTimer = TimerInit()
 	While GetDistanceToPoint($me, $x, $y) > $RANGE_NEARBY
 		If TimerDiff($fightTimer) > $fightTimeout Then ExitLoop
@@ -1246,7 +1284,9 @@ Func MoveAggroAndKill($x, $y, $log = '', $options = $default_move_aggro_kill_opt
 		MaintainOptionalBoosts()
 
 		; Trigger fight function if a foe comes close enough
-		$target = GetNearestEnemyToAgent($me)
+		If $useLeash Then $options['leash'] = ComputePathLeash($me, $startX, $startY, $x, $y, $fightRange, $progress)
+		$fight_leash = $options['leash']
+		$target = GetNearestAgentToAgent($me, $ID_AGENT_TYPE_NPC, $RANGE_COMPASS, IsEnemyWithinFightLeash)
 		If DllStructGetData($target, 'ID') <> 0 And GetDistance($me, $target) < $fightRange Then
 			; Optionally approach to aggro edge before engaging — prevents
 			; overstepping into the group and alerting all foes at once.
@@ -1363,6 +1403,25 @@ Func TryToGetUnstuck($targetX, $targetY, $unstuckIntervalMs = 20000, $unstuckDis
 EndFunc
 
 
+;~ Return True if the agent is within the given leash ([x, y, range]), or if there is no leash
+Func IsWithinLeash($agent, $leash)
+	If Not IsArray($leash) Then Return True
+	Return GetDistanceToPoint($agent, $leash[0], $leash[1]) <= $leash[2]
+EndFunc
+
+
+;~ Agent filter: agent within the leash of the current fight
+Func IsWithinFightLeash($agent)
+	Return IsWithinLeash($agent, $fight_leash)
+EndFunc
+
+
+;~ Agent filter: enemy within the leash of the current fight
+Func IsEnemyWithinFightLeash($agent)
+	Return EnemyAgentFilter($agent) And IsWithinFightLeash($agent)
+EndFunc
+
+
 ;~ Kill foes by casting skills from 1 to 8
 Func KillFoesInArea($options = $default_move_aggro_kill_options)
 	Local $fightRange			= $options['fightRange'] <> Null ?			$options['fightRange'] : $WIDE_PLAYER_AGGRO_RANGE
@@ -1379,8 +1438,10 @@ Func KillFoesInArea($options = $default_move_aggro_kill_options)
 	Local $priorityRange		= $options['priorityRange'] <> Null ?			$options['priorityRange'] : $RANGE_COMPASS
 	Local $movementRoutine		= $options['movementRoutine'] <> Null ?		$options['movementRoutine'] : Null
 
+	$fight_leash = $options['leash']
+
 	Local $me = GetMyAgent()
-	Local $foesCount = CountFoesInRangeOfAgent($me, $fightRange)
+	Local $foesCount = CountFoesInRangeOfAgent($me, $fightRange, IsWithinFightLeash)
 	Local $target = Null
 	If $flagHeroes Then FanFlagHeroes(260)
 
@@ -1393,7 +1454,8 @@ Func KillFoesInArea($options = $default_move_aggro_kill_options)
 		; (e.g. Tortureweb Dryders) stay targeted even when they kite out past
 		; the fight range — otherwise the bot drops them for a random nearer foe.
 		If $priorityTargeting Then $target = GetHighestPriorityFoe($me, $priorityRange)
-		If Not $priorityTargeting Or $target == Null Then $target = GetNearestEnemyToAgent($me)
+		If $target <> Null And Not IsWithinFightLeash($target) Then $target = Null
+		If Not $priorityTargeting Or $target == Null Then $target = GetNearestAgentToAgent($me, $ID_AGENT_TYPE_NPC, $RANGE_COMPASS, IsEnemyWithinFightLeash)
 
 		; Persistently re-call + hero-lock the priority foe every second until it
 		; dies, instead of calling it only once (CallTargetOnce) and letting the
@@ -1417,7 +1479,7 @@ Func KillFoesInArea($options = $default_move_aggro_kill_options)
 
 		If $lootInCombat And IsPlayerAlive() Then PickUpItems(Null, $shouldPickItem, $fightRange)
 		$me = GetMyAgent()
-		$foesCount = CountFoesInRangeOfAgent($me, $fightRange)
+		$foesCount = CountFoesInRangeOfAgent($me, $fightRange, IsWithinFightLeash)
 		; Cancel fan formation when player is dead so heroes can walk to the corpse and resurrect.
 		; Otherwise flagged heroes stay at their positions and never reach the player — stalemate.
 		If IsPlayerDead() And $flagHeroes Then CancelAllHeroes()
@@ -1457,6 +1519,11 @@ Func UseSkillSequentially($target, $options = $default_move_aggro_kill_options)
 		$target = GetCurrentTarget()
 		If IsPlayerDead() Then ExitLoop
 		If $abortCondition <> Null And $abortCondition() Then Return
+		If $target <> Null And Not GetIsDead($target) And Not IsWithinLeash($target, $options['leash']) Then
+			Info('Foe ran away, not chasing it')
+			CancelAction()
+			Return
+		EndIf
 	WEnd
 EndFunc
 

@@ -311,6 +311,11 @@ Func HRCombat($target, $options)
 		$target = GetCurrentTarget()
 		If IsPlayerDead() Then ExitLoop
 		If $abortCondition <> Null And $abortCondition() Then Return
+		If $target <> Null And Not GetIsDead($target) And Not IsWithinLeash($target, $options['leash']) Then
+			Info('Foe ran away, not chasing it')
+			CancelAction()
+			Return
+		EndIf
 	WEnd
 EndFunc
 

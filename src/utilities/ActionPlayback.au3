@@ -21,6 +21,10 @@
 ;   by skill ID when the bar is not the recorded one.
 ; - Kill foes on the way: every foe in aggro range is fought like the vanquish bots do, by casting
 ;   skills 1 to 8 (KillFoesInArea), and the recorded pauses of the path are not kept.
+;   Foes that run away from the path are not chased, unless the map has to be vanquished.
+; - A NPC that is not there is waited for (2 times 30 seconds). A dialog that had no effect is tried again
+;   after 30 seconds, 2 times, by talking to the NPC again. The game does not tell whether a dialog worked:
+;   only quests taken, quest rewards, and dialogs that change the map can be checked, see ActionPlaybackDialog.
 ; - Completion: end of the recording, final map of the recording reached, or map vanquished.
 #CE ===========================================================================
 
@@ -45,9 +49,12 @@ Global Const $ACTION_PLAYBACK_INFORMATIONS = 'Replays a recording made by Action
 	& '  Unticked, your own skill bars and party are kept.' & @CRLF _
 	& '- The path is walked point by point and pauses of the recording are kept.' & @CRLF _
 	& '- Kill foes on the way: every foe in aggro range is killed by casting skills 1 to 8, like the vanquish bots.' & @CRLF _
+	& '  Foes running away from the path are not chased, unless the map has to be vanquished.' & @CRLF _
 	& '  Use a build that can be played from skill 1 to 8 (no combos). Consets and summoning stones follow the options.' & @CRLF _
 	& '- Completes at the end of the recording, when its final map is reached, or when the map is vanquished.' & @CRLF _
 	& '- NPCs, foes, items and signposts are found again by model and position.' & @CRLF _
+	& '- A missing NPC is waited for 2 x 30 seconds. A failed dialog (NPC out of reach, quest not taken, map not changed)' & @CRLF _
+	& '  is tried again up to 2 times, 30 seconds apart, by talking to the NPC again.' & @CRLF _
 	& '- Tick Loop Runs on the Options tab to replay the recording again and again.' & @CRLF _
 	& 'A recording that starts in an explorable area must be started from that area.'
 Global Const $ACTION_PLAYBACK_DURATION = 20 * 60 * 1000
@@ -58,11 +65,19 @@ Global Const $ACTION_PLAYBACK_STOP_PRECISION = 60
 Global Const $ACTION_PLAYBACK_MATCH_RANGE = 2500
 Global Const $ACTION_PLAYBACK_ITEM_RANGE = 800
 Global Const $ACTION_PLAYBACK_DEAD_TIMEOUT_MS = 30000
+; NPC not found or dialog without effect: number of retries, and time before each of them
+Global Const $ACTION_PLAYBACK_RETRIES = 2
+Global Const $ACTION_PLAYBACK_RETRY_WAIT_MS = 30000
+; Time given to a dialog to show its effect, and distance from which a NPC can be talked to
+Global Const $ACTION_PLAYBACK_DIALOG_CHECK_MS = 5000
+Global Const $ACTION_PLAYBACK_DIALOG_RANGE = 500
 ; Killing foes on the way: heroes can take a while to resurrect the player in the middle of a fight
 Global Const $ACTION_PLAYBACK_FIGHT_DEAD_TIMEOUT_MS = 120000
 ; Killing foes on the way: longest pause kept before an action other than walking (NPC talks, dialogs...)
 Global Const $ACTION_PLAYBACK_FIGHT_MAX_WAIT_MS = 5000
 Global Const $ACTION_PLAYBACK_FIGHT_RANGE = $WIDE_PLAYER_AGGRO_RANGE
+; Killing foes on the way: foes further than this from the recorded path are left alone, fleeing ones are not chased
+Global Const $ACTION_PLAYBACK_LEASH_RANGE = $ACTION_PLAYBACK_FIGHT_RANGE + 500
 
 ; Events that only describe what happened: they are not replayed
 Global Const $ACTION_PLAYBACK_INFO_EVENTS = '|move|target|state|cast|party|build_change|packet|drop_buff|'
@@ -73,6 +88,13 @@ Global $action_playback_events[0]
 Global $action_playback_replay[]
 Global $action_playback_kill_foes = False
 Global $action_playback_completion = $ACTION_COMPLETION_END
+; Current conversation, replayed when a dialog has to be tried again: NPC event (Null if none), whether the NPC
+; was never found, and dialogs sent since
+Global $action_playback_talk = Null
+Global $action_playback_talk_missing = False
+Global $action_playback_talk_dialogs[0]
+; Recorded place of the event being replayed, fights stay around it: map, x, y
+Global $action_playback_place[3] = [0, 0, 0]
 
 
 ;~ Playback bot: one replay of the chosen recording per run
@@ -267,6 +289,7 @@ Func ActionPlaybackRun()
 	Local $previousTime = 0
 	Local $clock = TimerInit()
 	Local $finalMapIndex = ActionPlaybackFinalMapIndex()
+	ActionPlaybackStartTalk(Null)
 	For $i = 0 To $count - 1
 		If $runtime_status <> 'RUNNING' Then Return $PAUSE
 		Local $event = $action_playback_events[$i]
@@ -282,6 +305,10 @@ Func ActionPlaybackRun()
 		EndIf
 		$previousTime = $event['t']
 		$clock = TimerInit()
+
+		$action_playback_place[0] = $event['map']
+		$action_playback_place[1] = $event['x']
+		$action_playback_place[2] = $event['y']
 
 		; Foes met on the way are killed before going on
 		If $action_playback_kill_foes And $type <> 'map' And $type <> 'stop' Then
@@ -360,7 +387,23 @@ Func ActionPlaybackFight()
 	Local $options = $default_move_aggro_kill_options
 	$options['fightRange'] = $ACTION_PLAYBACK_FIGHT_RANGE
 	$options['abortCondition'] = ActionPlaybackStopRequested
+	$options['leash'] = ActionPlaybackLeash()
 	Return KillFoesInArea($options)
+EndFunc
+
+
+;~ Limit of the fights: around the recorded place, not around the player who may have been drawn away from it
+Func ActionPlaybackLeash()
+	; A vanquish needs every foe dead, even the ones that run away
+	If $action_playback_completion == $ACTION_COMPLETION_VANQUISH Then Return Null
+	Local $me = GetMyAgent()
+	Local $leash[3] = [$action_playback_place[1], $action_playback_place[2], $ACTION_PLAYBACK_LEASH_RANGE]
+	; Player far away from the recorded place (path not replayed, resurrected elsewhere): fight around the player
+	If GetMapID() <> $action_playback_place[0] Or GetDistanceToPoint($me, $leash[0], $leash[1]) > $ACTION_PLAYBACK_LEASH_RANGE + $ACTION_PLAYBACK_FIGHT_RANGE Then
+		$leash[0] = DllStructGetData($me, 'X')
+		$leash[1] = DllStructGetData($me, 'Y')
+	EndIf
+	Return $leash
 EndFunc
 
 
@@ -425,6 +468,7 @@ Func ActionPlaybackEvent($event, $index)
 		Case 'pos'
 			ActionPlaybackWalk($event['x'], $event['y'], ActionPlaybackNextIsPath($index) ? $ACTION_PLAYBACK_PATH_PRECISION : $ACTION_PLAYBACK_STOP_PRECISION, $event['map'])
 		Case 'map'
+			ActionPlaybackStartTalk(Null)
 			Return ActionPlaybackWaitMap($event)
 		Case 'skill'
 			ActionPlaybackSkill($event)
@@ -440,14 +484,12 @@ Func ActionPlaybackEvent($event, $index)
 		Case 'cancel'
 			CancelAction()
 		Case 'npc'
-			$agent = ActionPlaybackFindAgent($event)
-			If $agent == Null Then Return ActionPlaybackMissing($event, 'NPC')
-			Info('Talking to NPC ' & $event['target_model'])
-			GoToNPC($agent)
+			ActionPlaybackTalk($event)
 		Case 'follow'
 			$agent = ActionPlaybackFindAgent($event)
 			If $agent <> Null Then GoPlayer($agent)
 		Case 'signpost'
+			ActionPlaybackStartTalk(Null)
 			$agent = ActionPlaybackFindAgent($event)
 			If $agent == Null Then Return ActionPlaybackMissing($event, 'signpost')
 			GoToSignpost($agent)
@@ -457,9 +499,7 @@ Func ActionPlaybackEvent($event, $index)
 			SendPacket(0x8, $HEADER_OPEN_CHEST, ActionValue($event, 'value', 2))
 			RandomSleep(500)
 		Case 'dialog'
-			Info('Dialog ' & $event['hex'])
-			Dialog($event['id'])
-			RandomSleep(400)
+			ActionPlaybackDialog($event, $index)
 		Case 'travel'
 			ActionPlaybackTravel($event)
 		Case 'enter_mission'
@@ -515,6 +555,150 @@ Func ActionPlaybackEvent($event, $index)
 			Debug('Playback: event ' & $event['type'] & ' is not replayed')
 	EndSwitch
 	Return $SUCCESS
+EndFunc
+
+
+;~ New conversation with the NPC of an event, Null for none
+Func ActionPlaybackStartTalk($event)
+	Local $noDialogs[0]
+	$action_playback_talk = $event
+	$action_playback_talk_missing = False
+	$action_playback_talk_dialogs = $noDialogs
+EndFunc
+
+
+;~ Talk to a NPC. When it is not there, wait for it 2 times 30 seconds before going on without it
+Func ActionPlaybackTalk($event)
+	ActionPlaybackStartTalk($event)
+	Local $kind = ActionValue($event, 'target_kind', 'none')
+	; A NPC the recorder could not identify can never be found
+	If $kind <> 'none' And $kind <> 'gone' Then
+		For $retry = 1 To $ACTION_PLAYBACK_RETRIES
+			If ActionPlaybackIsAgentThere($event) Then ExitLoop
+			Warn('NPC ' & ActionValue($event, 'target_model', '') & ' not found, waiting 30 seconds (' & $retry & '/' & $ACTION_PLAYBACK_RETRIES & ')')
+			If ActionPlaybackWaitUntil($ACTION_PLAYBACK_RETRY_WAIT_MS, ActionPlaybackIsAgentThere, $event) Then ExitLoop
+			If $runtime_status <> 'RUNNING' Or IsPlayerDead() Then Return
+		Next
+	EndIf
+	Local $agent = ActionPlaybackFindAgent($event)
+	If $agent == Null Then
+		$action_playback_talk_missing = True
+		ActionPlaybackMissing($event, 'NPC')
+		Return
+	EndIf
+	Info('Talking to NPC ' & $event['target_model'])
+	GoToNPC($agent)
+EndFunc
+
+
+;~ Send a dialog. When it had no effect, wait 30 seconds, talk to the NPC again and repeat the dialogs of the
+;~ conversation, up to 2 times before going on.
+;~ Failures that can be seen: NPC gone or out of reach, quest not taken, reward not taken, map not changed when the
+;~ recording changes map right after the dialog. Any other dialog is taken as done once sent.
+Func ActionPlaybackDialog($event, $index)
+	If $action_playback_talk_missing Then
+		Warn('Dialog ' & $event['hex'] & ' skipped, its NPC was not found')
+		Return
+	EndIf
+	Local $dialogID = $event['id']
+	; No NPC talk was replayed before: nobody to talk to again
+	If $action_playback_talk == Null Then
+		Info('Dialog ' & $event['hex'])
+		Dialog($dialogID)
+		RandomSleep(400)
+		Return
+	EndIf
+	Local $count = UBound($action_playback_talk_dialogs)
+	ReDim $action_playback_talk_dialogs[$count + 1]
+	$action_playback_talk_dialogs[$count] = $dialogID
+
+	; What the dialog should do
+	Local $expected[]
+	$expected['sent'] = False
+	$expected['map'] = GetMapID()
+	$expected['quest'] = 0
+	$expected['quest_taken'] = False
+	; Quest dialogs are 0x008QQQ01 to take quest QQQ and 0x008QQQ07 for its reward
+	Local $action = BitAND($dialogID, 0xFF)
+	If $dialogID >= 0x800000 And $dialogID <= 0xFFFFFF And ($action == 0x01 Or $action == 0x07) Then
+		$expected['quest'] = BitAND(BitShift($dialogID, 8), 0x7FFF)
+		$expected['quest_taken'] = $action == 0x01
+	EndIf
+	Local $mapDelay = ActionPlaybackMapDelay($event, $index)
+	$expected['map_change'] = $mapDelay >= 0
+	Local $checkTime = _Min(_Max($ACTION_PLAYBACK_DIALOG_CHECK_MS, $mapDelay), $ACTION_PLAYBACK_MAX_WAIT_MS)
+
+	For $retry = 0 To $ACTION_PLAYBACK_RETRIES
+		If $retry > 0 Then
+			Warn('Dialog ' & $event['hex'] & ' did not work, talking to the NPC again in 30 seconds (' & $retry & '/' & $ACTION_PLAYBACK_RETRIES & ')')
+			; The effect can still show up late
+			If ActionPlaybackWaitUntil($ACTION_PLAYBACK_RETRY_WAIT_MS, ActionPlaybackIsDialogDone, $expected) Then Return
+			If $runtime_status <> 'RUNNING' Or IsPlayerDead() Then Return
+			Local $agent = ActionPlaybackFindAgent($action_playback_talk)
+			If $agent <> Null Then GoToNPC($agent)
+		EndIf
+		If ActionPlaybackIsTalkInRange() Then
+			; The first time, the previous dialogs of the conversation were just sent
+			For $i = ($retry == 0 ? $count : 0) To $count
+				Info('Dialog 0x' & Hex($action_playback_talk_dialogs[$i], 8))
+				Dialog($action_playback_talk_dialogs[$i])
+				RandomSleep($i < $count ? 1000 : 400)
+			Next
+			$expected['sent'] = True
+			If ActionPlaybackWaitUntil($checkTime, ActionPlaybackIsDialogDone, $expected) Then Return
+		EndIf
+		If $runtime_status <> 'RUNNING' Or IsPlayerDead() Then Return
+	Next
+	Warn('Dialog ' & $event['hex'] & ' did not work after ' & $ACTION_PLAYBACK_RETRIES & ' retries, going on')
+EndFunc
+
+
+;~ Recorded time between a dialog and the map change that directly follows it, -1 when something else comes next
+Func ActionPlaybackMapDelay($event, $index)
+	For $i = $index + 1 To UBound($action_playback_events) - 1
+		Local $next = $action_playback_events[$i]
+		If StringInStr($ACTION_PLAYBACK_INFO_EVENTS, '|' & $next['type'] & '|') Then ContinueLoop
+		; Same map loaded again: the change could not be seen
+		If $next['type'] <> 'map' Or $next['map'] == $event['map'] Then Return -1
+		Return $next['t'] - $event['t']
+	Next
+	Return -1
+EndFunc
+
+
+;~ True once a dialog had its expected effect
+Func ActionPlaybackIsDialogDone($expected)
+	If GetMapID() <> $expected['map'] Then Return True
+	If Not $expected['sent'] Or $expected['map_change'] Then Return False
+	If $expected['quest'] == 0 Then Return True
+	Return (GetQuestByID($expected['quest']) <> Null) == $expected['quest_taken']
+EndFunc
+
+
+;~ True if the NPC of the conversation is there and close enough to talk
+Func ActionPlaybackIsTalkInRange()
+	Local $agent = ActionPlaybackFindAgent($action_playback_talk)
+	If $agent == Null Then Return False
+	Return GetDistance(GetMyAgent(), $agent) <= $ACTION_PLAYBACK_DIALOG_RANGE
+EndFunc
+
+
+Func ActionPlaybackIsAgentThere($event)
+	Return ActionPlaybackFindAgent($event) <> Null
+EndFunc
+
+
+;~ Wait until a condition is true, at most for the given time; foes that show up meanwhile are fought when killing foes
+;~ Returns whether the condition is true; stops early when the bot is paused or the player dies
+Func ActionPlaybackWaitUntil($duration, $condition, $argument)
+	Local $timer = TimerInit()
+	While True
+		If $condition($argument) Then Return True
+		If $runtime_status <> 'RUNNING' Or IsPlayerDead() Then Return False
+		If TimerDiff($timer) >= $duration Then Return False
+		If $action_playback_kill_foes Then ActionPlaybackFight()
+		Sleep(500)
+	WEnd
 EndFunc
 
 
