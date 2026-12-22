@@ -53,10 +53,12 @@ Global Const $PATHING_MAX_PORTAL_TRAPEZOIDS = 5000
 Global Const $PATHING_MAX_COORDINATE = 150000
 ; Longest straight leg of a path
 Global Const $PATHING_MAX_LEG = 2000
-; Links of a cell: 4 squares around, more where planes overlap
-Global Const $PATHING_LINK_SLOTS = 12
+; Links of a cell: 4 squares around, corners in narrow passages, more where planes overlap
+Global Const $PATHING_LINK_SLOTS = 16
 ; Cells this close to a map exit (travel portal) are never walked to, so the player stays on the map
 Global Const $PATHING_EXIT_RADIUS = 800
+; Exits closer than this to each other are one exit
+Global Const $PATHING_SAME_EXIT = 600
 ; Model file ids of the travel portal props (from GWToolbox, Pathing.cpp IsTravelPortal)
 Global Const $PATHING_TRAVEL_PORTAL_MODELS[] = [0x4E6B2, 0x3C5AC, 0xA825, 0xE723, 0x858B, 0x28DA0, 0x1C533, 0x5E77A]
 Global Const $PATHING_MAX_PROPS = 100000
@@ -237,6 +239,27 @@ Func PathingMarkExits($exits)
 			Next
 		Next
 	Next
+EndFunc
+
+
+;~ Makes the ground around one map exit walkable, to leave the map through it: the exits less than $PATHING_SAME_EXIT away
+;~ from the position are no longer avoided. PathingLoadMap(True) closes it again.
+Func PathingOpenExit($x, $y)
+	Local $closed[UBound($pathing_exits)][2], $count = 0
+	For $i = 0 To UBound($pathing_exits) - 1
+		If ComputeDistance($x, $y, $pathing_exits[$i][0], $pathing_exits[$i][1]) < $PATHING_SAME_EXIT Then ContinueLoop
+		$closed[$count][0] = $pathing_exits[$i][0]
+		$closed[$count][1] = $pathing_exits[$i][1]
+		$count += 1
+	Next
+	ReDim $closed[$count][2]
+	For $cell = 0 To $pathing_cell_count - 1
+		If $pathing_walkable[$cell] == 3 Then
+			$pathing_walkable[$cell] = 1
+			$pathing_walkable_count += 1
+		EndIf
+	Next
+	PathingMarkExits($closed)
 EndFunc
 
 
@@ -573,6 +596,14 @@ Func PathingBuildGrid(ByRef $trapezoids, $planes = Default, $links = Default)
 		WEnd
 	Next
 
+	; Narrow passages
+	For $c = 0 To $cellCount - 1
+		If $walkable[$c] Then PathingLinkDiagonals($c, False)
+	Next
+	PathingBridgeGaps()
+	$cellCount = $pathing_cell_count
+	$walkable = $pathing_walkable
+
 	PathingSetCosts()
 
 	Local $walkableCount = 0
@@ -605,6 +636,8 @@ Func PathingSetCosts()
 		For $k = $base To $base + $pathing_degree[$c] - 1
 			Local $square = $pathing_cell_square[$pathing_links[$k]]
 			If $square == $pathing_cell_square[$c] Or StringInStr($seen, '|' & $square & '|') Then ContinueLoop
+			; The 4 squares around only, not the corners
+			If Abs($square - $pathing_cell_square[$c]) <> 1 And Abs($square - $pathing_cell_square[$c]) <> $pathing_width Then ContinueLoop
 			$seen &= '|' & $square & '|'
 			$squares += 1
 		Next
@@ -784,12 +817,291 @@ EndFunc
 Func PathingCellsJoin($a, $b, $direction)
 	Local $ta = $pathing_cell_trapezoid[$a], $tb = $pathing_cell_trapezoid[$b]
 	If $ta == $tb Then Return $direction <> 0
-	Local $margin = $pathing_cell / 2
-	Local $x0 = _Min(PathingCellX($a), PathingCellX($b)) - $pathing_cell / 2 - $margin
-	Local $x1 = _Max(PathingCellX($a), PathingCellX($b)) + $pathing_cell / 2 + $margin
-	Local $y0 = _Min(PathingCellY($a), PathingCellY($b)) - $pathing_cell / 2 - $margin
-	Local $y1 = _Max(PathingCellY($a), PathingCellY($b)) + $pathing_cell / 2 + $margin
-	Return PathingTrapezoidChain($ta, $tb, $x0, $y0, $x1, $y1)
+	Return PathingSquaresJoin($pathing_cell_square[$a], $ta, $pathing_cell_square[$b], $tb)
+EndFunc
+
+
+;~ True when linked trapezoids lead from a trapezoid in a square to a trapezoid in the same square or one next to it
+;~ (corners included), without going further than half a square out of the two squares (not at all for corners)
+Func PathingSquaresJoin($squareA, $ta, $squareB, $tb)
+	If $ta == $tb Then Return True
+	Local $columnA = Mod($squareA, $pathing_width), $rowA = Floor($squareA / $pathing_width)
+	Local $columnB = Mod($squareB, $pathing_width), $rowB = Floor($squareB / $pathing_width)
+	Local $margin = ($columnA <> $columnB And $rowA <> $rowB) ? 0 : 0.5
+	Return PathingTrapezoidChain($ta, $tb, _
+		$pathing_min_x + (_Min($columnA, $columnB) - $margin) * $pathing_cell, _
+		$pathing_min_y + (_Min($rowA, $rowB) - $margin) * $pathing_cell, _
+		$pathing_min_x + (_Max($columnA, $columnB) + 1 + $margin) * $pathing_cell, _
+		$pathing_min_y + (_Max($rowA, $rowB) + 1 + $margin) * $pathing_cell)
+EndFunc
+
+
+Func PathingAreLinked($a, $b)
+	Local $base = $a * $PATHING_LINK_SLOTS
+	For $k = $base To $base + $pathing_degree[$a] - 1
+		If $pathing_links[$k] == $b Then Return True
+	Next
+	Return False
+EndFunc
+
+
+;~ Square next to a square, -1 out of the grid
+Func PathingSquareBeside($square, $dx, $dy)
+	Local $column = Mod($square, $pathing_width) + $dx, $row = Floor($square / $pathing_width) + $dy
+	If $column < 0 Or $row < 0 Or $column >= $pathing_width Or $row >= $pathing_height Then Return -1
+	Return $row * $pathing_width + $column
+EndFunc
+
+
+;~ Links a cell with those at the corners of its square when no cell beside both leads there: in a narrow diagonal passage
+;~ the walkable squares only touch at their corners. $below: the corners below too, not only those above.
+Func PathingLinkDiagonals($a, $below)
+	For $dy = ($below ? -1 : 1) To 1 Step 2
+		For $dx = -1 To 1 Step 2
+			Local $square = PathingSquareBeside($pathing_cell_square[$a], $dx, $dy)
+			If $square == -1 Or Not $pathing_walkable[$square] Then ContinueLoop
+			Local $b = $square
+			While True
+				If Not PathingAreLinked($a, $b) Then
+					Local $around = False
+					For $k = $a * $PATHING_LINK_SLOTS To $a * $PATHING_LINK_SLOTS + $pathing_degree[$a] - 1
+						If PathingAreLinked($pathing_links[$k], $b) Then
+							$around = True
+							ExitLoop
+						EndIf
+					Next
+					If Not $around And PathingSquaresJoin($pathing_cell_square[$a], $pathing_cell_trapezoid[$a], $square, $pathing_cell_trapezoid[$b]) Then PathingLink($a, $b)
+				EndIf
+				$b = $pathing_cell_next[$b]
+				If Not $b Then ExitLoop
+			WEnd
+		Next
+	Next
+EndFunc
+
+
+;~ Passages narrower than a square can miss the centres of all the squares they go through, which cuts off what is
+;~ behind them. The squares along the middle of the trapezoids are candidates: the shortest rows of them that join parts
+;~ of the grid not joined yet become cells. The others do not, they would only be edges of walls.
+Func PathingBridgeGaps()
+	; Parts of the grid
+	Local $n = $pathing_cell_count
+	Local $part[$n], $queue[$n], $parts = 0
+	For $c = 0 To $n - 1
+		$part[$c] = -1
+	Next
+	For $c = 0 To $n - 1
+		If Not $pathing_walkable[$c] Or $part[$c] <> -1 Then ContinueLoop
+		Local $head = 0, $tail = 1
+		$queue[0] = $c
+		$part[$c] = $parts
+		While $head < $tail
+			Local $cell = $queue[$head]
+			$head += 1
+			For $k = $cell * $PATHING_LINK_SLOTS To $cell * $PATHING_LINK_SLOTS + $pathing_degree[$cell] - 1
+				If $part[$pathing_links[$k]] <> -1 Then ContinueLoop
+				$part[$pathing_links[$k]] = $parts
+				$queue[$tail] = $pathing_links[$k]
+				$tail += 1
+			Next
+		WEnd
+		$parts += 1
+	Next
+	If $parts < 2 Then Return 0
+	Local $root[$parts]
+	For $i = 0 To $parts - 1
+		$root[$i] = $i
+	Next
+
+	; Candidates: square, trapezoid, next one in the square
+	Local $candidates[256][3], $count = 0
+	Local $first[$pathing_width * $pathing_height]
+	For $s = 0 To UBound($first) - 1
+		$first[$s] = -1
+	Next
+	For $t = 0 To UBound($pathing_trapezoid_plane) - 1
+		If Not $pathing_trapezoid_valid[$t] Then ContinueLoop
+		Local $loY = $pathing_trapezoid_lo_y[$t], $hiY = $pathing_trapezoid_hi_y[$t]
+		If $hiY - $loY < 0.01 Then ContinueLoop
+		Local $loX = ($pathing_trapezoid_lo_left[$t] + $pathing_trapezoid_lo_right[$t]) / 2
+		Local $hiX = ($pathing_trapezoid_hi_left[$t] + $pathing_trapezoid_hi_right[$t]) / 2
+		PathingAddCandidates($candidates, $count, $first, $t, $loX, $loY, $hiX, $hiY)
+		If $hiY - $loY < $pathing_cell Then PathingAddCandidates($candidates, $count, $first, $t, _
+			($pathing_trapezoid_lo_left[$t] + $pathing_trapezoid_hi_left[$t]) / 2, ($loY + $hiY) / 2, _
+			($pathing_trapezoid_lo_right[$t] + $pathing_trapezoid_hi_right[$t]) / 2, ($loY + $hiY) / 2)
+	Next
+	If $count == 0 Then Return 0
+
+	; From the parts outwards through the candidates: where two parts meet, the candidates in between are kept
+	Local $owner[$count], $parent[$count], $keep[$count], $order[$count]
+	$head = 0
+	$tail = 0
+	For $i = 0 To $count - 1
+		$owner[$i] = -1
+		$parent[$i] = -1
+		$keep[$i] = False
+		For $dy = -1 To 1
+			For $dx = -1 To 1
+				Local $square = PathingSquareBeside($candidates[$i][0], $dx, $dy)
+				If $square == -1 Or Not $pathing_walkable[$square] Then ContinueLoop
+				$cell = $square
+				While True
+					If $owner[$i] == -1 Or PathingRoot($root, $part[$cell]) <> PathingRoot($root, $owner[$i]) Then
+						If PathingSquaresJoin($candidates[$i][0], $candidates[$i][1], $square, $pathing_cell_trapezoid[$cell]) Then
+							If $owner[$i] == -1 Then
+								$owner[$i] = $part[$cell]
+								$order[$tail] = $i
+								$tail += 1
+							Else
+								$root[PathingRoot($root, $part[$cell])] = PathingRoot($root, $owner[$i])
+								$keep[$i] = True
+							EndIf
+						EndIf
+					EndIf
+					$cell = $pathing_cell_next[$cell]
+					If Not $cell Then ExitLoop
+				WEnd
+			Next
+		Next
+	Next
+	While $head < $tail
+		$i = $order[$head]
+		$head += 1
+		For $dy = -1 To 1
+			For $dx = -1 To 1
+				$square = PathingSquareBeside($candidates[$i][0], $dx, $dy)
+				If $square == -1 Then ContinueLoop
+				Local $j = $first[$square]
+				While $j <> -1
+					If $j <> $i And ($owner[$j] == -1 Or PathingRoot($root, $owner[$j]) <> PathingRoot($root, $owner[$i])) Then
+						If PathingSquaresJoin($candidates[$i][0], $candidates[$i][1], $square, $candidates[$j][1]) Then
+							If $owner[$j] == -1 Then
+								$owner[$j] = $owner[$i]
+								$parent[$j] = $i
+								$order[$tail] = $j
+								$tail += 1
+							Else
+								$root[PathingRoot($root, $owner[$j])] = PathingRoot($root, $owner[$i])
+								Local $ends[2] = [$i, $j]
+								For $e = 0 To 1
+									Local $end = $ends[$e]
+									While $end <> -1
+										If $keep[$end] Then ExitLoop
+										$keep[$end] = True
+										$end = $parent[$end]
+									WEnd
+								Next
+							EndIf
+						EndIf
+					EndIf
+					$j = $candidates[$j][2]
+				WEnd
+			Next
+		Next
+	WEnd
+
+	; The kept candidates become cells
+	Local $added[$count], $addedCount = 0
+	For $i = 0 To $count - 1
+		If Not $keep[$i] Then ContinueLoop
+		$cell = PathingNewCell($pathing_walkable, $pathing_cell_square, $pathing_cell_plane, $pathing_cell_next, $pathing_cell_trapezoid, _
+			$pathing_cell_exact, $pathing_cell_count, $candidates[$i][0], $pathing_trapezoid_plane[$candidates[$i][1]])
+		$pathing_cell_trapezoid[$cell] = $candidates[$i][1]
+		$pathing_cell_exact[$cell] = False
+		$added[$addedCount] = $cell
+		$addedCount += 1
+	Next
+	If $addedCount == 0 Then Return 0
+	$n = $pathing_cell_count
+	ReDim $pathing_walkable[$n], $pathing_cell_square[$n], $pathing_cell_plane[$n], $pathing_cell_next[$n], $pathing_cell_trapezoid[$n], $pathing_cell_exact[$n]
+	Local $oldCount = UBound($pathing_degree)
+	ReDim $pathing_degree[$n], $pathing_links[$n * $PATHING_LINK_SLOTS]
+	For $c = $oldCount To $n - 1
+		$pathing_degree[$c] = 0
+	Next
+	Local $sides[5][2] = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]
+	For $i = 0 To $addedCount - 1
+		For $side = 0 To 4
+			$square = PathingSquareBeside($pathing_cell_square[$added[$i]], $sides[$side][0], $sides[$side][1])
+			If $square == -1 Or Not $pathing_walkable[$square] Then ContinueLoop
+			$cell = $square
+			While True
+				If $cell <> $added[$i] And Not PathingAreLinked($added[$i], $cell) And PathingCellsJoin($added[$i], $cell, $side) Then PathingLink($added[$i], $cell)
+				$cell = $pathing_cell_next[$cell]
+				If Not $cell Then ExitLoop
+			WEnd
+		Next
+	Next
+	For $i = 0 To $addedCount - 1
+		PathingLinkDiagonals($added[$i], True)
+	Next
+	Return $addedCount
+EndFunc
+
+
+;~ Adds the squares a line inside of a trapezoid goes through, when they have no cell on its plane
+Func PathingAddCandidates(ByRef $candidates, ByRef $count, ByRef $first, $t, $x0, $y0, $x1, $y1)
+	Local $steps = Ceiling(_Max(Abs($x1 - $x0), Abs($y1 - $y0)) / ($pathing_cell / 4))
+	Local $plane = $pathing_trapezoid_plane[$t], $last = -1
+	For $i = 0 To $steps
+		Local $ratio = $steps == 0 ? 0.5 : $i / $steps
+		Local $column = _Min($pathing_width - 1, _Max(0, Floor(($x0 + ($x1 - $x0) * $ratio - $pathing_min_x) / $pathing_cell)))
+		Local $row = _Min($pathing_height - 1, _Max(0, Floor(($y0 + ($y1 - $y0) * $ratio - $pathing_min_y) / $pathing_cell)))
+		Local $square = $row * $pathing_width + $column
+		If $square == $last Then ContinueLoop
+		$last = $square
+		If PathingFindCell($pathing_walkable, $pathing_cell_plane, $pathing_cell_next, $square, $plane) <> -1 Then ContinueLoop
+		Local $known = $first[$square]
+		While $known <> -1
+			If $pathing_trapezoid_plane[$candidates[$known][1]] == $plane Then ExitLoop
+			$known = $candidates[$known][2]
+		WEnd
+		If $known <> -1 Then ContinueLoop
+		If $count >= UBound($candidates) Then ReDim $candidates[2 * $count][3]
+		$candidates[$count][0] = $square
+		$candidates[$count][1] = $t
+		$candidates[$count][2] = $first[$square]
+		$first[$square] = $count
+		$count += 1
+	Next
+EndFunc
+
+
+;~ Part of the grid a part has been joined to
+Func PathingRoot(ByRef $root, $i)
+	While $root[$i] <> $i
+		$root[$i] = $root[$root[$i]]
+		$i = $root[$i]
+	WEnd
+	Return $i
+EndFunc
+
+
+;~ Position to walk to for a cell: [x, y], the centre of its square, or the point of its trapezoid closest to it when the
+;~ centre is in a wall (narrow passages)
+Func PathingCellPoint($cell)
+	Local $x = PathingCellX($cell), $y = PathingCellY($cell)
+	Local $point[2] = [$x, $y]
+	If $pathing_cell_exact[$cell] Then Return $point
+	Local $t = $pathing_cell_trapezoid[$cell]
+	Local $loY = $pathing_trapezoid_lo_y[$t], $hiY = $pathing_trapezoid_hi_y[$t]
+	If $hiY - $loY < 0.01 Then Return $point
+	Local $bestDistance = -1
+	For $i = 0 To 8
+		Local $py = _Max($loY, _Min($hiY, $y + ($i - 4) * $pathing_cell / 8))
+		Local $ratio = ($py - $loY) / ($hiY - $loY)
+		Local $left = $pathing_trapezoid_lo_left[$t] + ($pathing_trapezoid_hi_left[$t] - $pathing_trapezoid_lo_left[$t]) * $ratio
+		Local $right = $pathing_trapezoid_lo_right[$t] + ($pathing_trapezoid_hi_right[$t] - $pathing_trapezoid_lo_right[$t]) * $ratio
+		; A bit off the walls
+		Local $margin = _Min(40, ($right - $left) / 2)
+		Local $px = _Max($left + $margin, _Min($right - $margin, $x))
+		Local $distance = ($px - $x) ^ 2 + ($py - $y) ^ 2
+		If $bestDistance >= 0 And $distance >= $bestDistance Then ContinueLoop
+		$bestDistance = $distance
+		$point[0] = $px
+		$point[1] = $py
+	Next
+	Return $point
 EndFunc
 
 
@@ -1158,7 +1470,8 @@ Func PathingPathTo($target)
 		$pathing_chain_stamp[$chain[$i]] = $pathing_chain_value
 	Next
 	If $length < 2 Then
-		Local $single[1][3] = [[PathingCellX($target), PathingCellY($target), $pathing_cell_plane[$target]]]
+		Local $point = PathingCellPoint($target)
+		Local $single[1][3] = [[$point[0], $point[1], $pathing_cell_plane[$target]]]
 		Return $single
 	EndIf
 
@@ -1174,8 +1487,9 @@ Func PathingPathTo($target)
 			If Not PathingIsLineWalkable($chain[$anchor], $candidate, True) Then ExitLoop
 			$furthest += 1
 		WEnd
-		$points[$count][0] = PathingCellX($chain[$furthest])
-		$points[$count][1] = PathingCellY($chain[$furthest])
+		Local $point = PathingCellPoint($chain[$furthest])
+		$points[$count][0] = $point[0]
+		$points[$count][1] = $point[1]
 		$points[$count][2] = $pathing_cell_plane[$chain[$furthest]]
 		$count += 1
 		$anchor = $furthest

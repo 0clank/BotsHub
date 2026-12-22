@@ -7,6 +7,8 @@ conf/farm/*
 conf/loot/*
 conf/recordings/*
 conf/last_farm.txt
+conf/title_routes.ini
+conf/title_skipped.ini
 conf/recent_farms.txt
 !conf/farm/Default Farm Configuration.json
 !conf/loot/Default Loot Configuration.json

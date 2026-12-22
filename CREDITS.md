@@ -25,6 +25,11 @@ This project includes or is based on work by other developers. Full credit to th
 But special thanks to Underavelvetmoon for sharing his work on the modstructs used in this part of the code.
 - License: licensed under Apache 2.0
 
+### 'Cartography-Data.au3', memory offsets of 'Utils-Completion.au3'
+- Authors: Guild Wars Dev Hub (GWToolboxpp, GWCA)
+- Source: https://github.com/gwdevhub/GWToolboxpp
+- License: MIT License
+
 ### 'CoF.au3'
 - Author: DeeperBlue, unknown
 - Contributor: Gahais

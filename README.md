@@ -140,6 +140,14 @@ A recording made with **Action Recorder** (saved in `conf/recordings`) becomes a
 that category and plays exactly what was recorded (the Action Playback settings are only for testing).
 Press **Reload** next to the bot search box to pick up new files without restarting.
 
+### Title bots
+**Titles > Vanquisher**, **Titles > Cartographer** and **Titles > Cartographer + Vanquisher** (both at once) read from the game which areas are vanquished and which parts of
+the world map are uncovered, travel to the next map left to do and run the Auto bot it needs.
+- `conf/title_routes.ini`: which exit leads where, learned while playing.
+- `conf/title_skipped.ini`: maps that failed twice, always skipped for every character. Remove a line to try that map again.
+- Missions are not played by themselves: put a recording in `src/titles/missions`, named `<map ID>_<name>.json`.
+  The Cartographer lists the missions left to uncover with their map ID.
+
 ### Campaign chains
 The **Campaign** category lists Prophecies, Factions, Nightfall and EotN (plus any other campaign found in the file names). Recordings in `src/campaign` (subfolders allowed) are chained into the bot of their campaign.
 Name the files `<index>_<campaign>_<class or faction>_<name>.json`, which Action Recorder does for you

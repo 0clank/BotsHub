@@ -38,7 +38,9 @@ Func SetRecommendedBuilds($farm)
 	ResetRecommendedBuilds()
 	Switch $farm
 		Case 'Asuran', 'Deldrimor', 'FoW', 'Kurzick Ferndale', 'Kurzick Drazach', 'Lightbringer & Sunspear', 'Lightbringer', 'LuxonMQ', 'LuxonSS', _
-				'Minotaurs', 'Nexus Challenge', 'Auto Vanquish', 'Auto Explore', 'Norn', 'Sunspear Armor', 'Tunnels Forsaken', 'Vanguard'
+				'Minotaurs', 'Nexus Challenge', 'Auto Vanquish', 'Auto Explore', 'Norn', 'Sunspear Armor', 'Tunnels Forsaken', 'Vanguard', _
+				'Vanquisher', 'Vanquisher Prophecies', 'Vanquisher Factions', 'Vanquisher Nightfall', 'Vanquisher EotN', _
+				'Cartographer', 'Cartographer Prophecies', 'Cartographer Factions', 'Cartographer Nightfall', 'Cartographer EotN', 'Cartographer + Vanquish', 'Cartographer + Vanquish Prophecies', 'Cartographer + Vanquish Factions', 'Cartographer + Vanquish Nightfall', 'Cartographer + Vanquish EotN'
 			AddGeneralBuilds()
 		Case 'Am Fah 600 Spirit Bond'
 			AddPlayerBuild($AMFAH600_SB_SKILLBAR)

@@ -121,6 +121,7 @@ Opt('MustDeclareVars', True)
 #include 'src/runs/AmFah600SpiritBond.au3'
 #include 'src/runs/BukdekByway.au3'
 #include 'src/titles/LDOA.au3'
+#include 'src/titles/TitleTour.au3'
 #include 'src/utilities/ActionPlayback.au3'
 #include 'src/utilities/ActionRecorder.au3'
 #include 'src/utilities/Follower.au3'
@@ -723,6 +724,9 @@ Func FillFarmMap()
 	AddFarmToFarmMap(	'Vanquish Blacktide Lahtenda',		VanquishBlackTideLahtendaFarm,	5,					$VANQBT_RUN_TIMEOUT_MS)
 	AddFarmToFarmMap(	'Auto Vanquish',					AutoVanquishFarm,				5,					$AUTO_VANQUISH_DURATION)
 	AddFarmToFarmMap(	'Auto Explore',					AutoExploreFarm,				5,					$AUTO_EXPLORE_DURATION)
+	For $i = 0 To UBound($TITLE_TOUR_FARMS) - 1
+		AddFarmToFarmMap($TITLE_TOUR_FARMS[$i][0], TitleTourFarm, $TITLE_TOUR_INVENTORY_SPACE, $TITLE_TOUR_DURATION)
+	Next
 	AddFarmToFarmMap(	'Vanquish Jokanur Zehlon',			VanquishFarm,					5,					$VANQ_RUN_TIMEOUT_MS)
 	AddFarmToFarmMap(	'Voltaic',						VoltaicFarm,					10,					$VOLTAIC_FARM_DURATION)
 	AddFarmToFarmMap(	'Voltaic no builds',			VoltaicNoBuildsFarm,			10,					$VOLTAIC_FARM_DURATION)

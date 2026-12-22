@@ -90,6 +90,7 @@ Opt('GUICloseOnESC', False)
 #include '../src/runs/NfQ8ChestRun.au3'
 #include '../src/runs/Tasca.au3'
 #include '../src/titles/LDOA.au3'
+#include '../src/titles/TitleTour.au3'
 #include '../src/utilities/ActionRecorder.au3'
 #include '../src/utilities/ActionPlayback.au3'
 #include '../src/utilities/RecordedBots.au3'
@@ -1707,6 +1708,10 @@ Func UpdateFarmDescription($farm)
 			GUICtrlSetData($gui_label_farminformations, $AUTO_VANQUISH_INFORMATIONS)
 		Case 'Auto Explore'
 			GUICtrlSetData($gui_label_farminformations, $AUTO_EXPLORE_INFORMATIONS)
+		Case 'Vanquisher', 'Vanquisher Prophecies', 'Vanquisher Factions', 'Vanquisher Nightfall', 'Vanquisher EotN'
+			GUICtrlSetData($gui_label_farminformations, $VANQUISHER_INFORMATIONS)
+		Case 'Cartographer', 'Cartographer Prophecies', 'Cartographer Factions', 'Cartographer Nightfall', 'Cartographer EotN', 'Cartographer + Vanquish', 'Cartographer + Vanquish Prophecies', 'Cartographer + Vanquish Factions', 'Cartographer + Vanquish Nightfall', 'Cartographer + Vanquish EotN'
+			GUICtrlSetData($gui_label_farminformations, $CARTOGRAPHER_INFORMATIONS)
 		Case 'Pathing Map Dump'
 			GUICtrlSetData($gui_label_farminformations, 'Reads the walkable area of the current map from the game and writes it as a text picture' & @CRLF & _
 				'to logs/pathing-<map ID>.txt (# walkable, @ you). Used by the Auto bots; run it to check the area is read right.')

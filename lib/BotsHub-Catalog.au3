@@ -122,7 +122,22 @@ Global Const $BOT_CATALOG_TABLE[][4] = [ _
 	['Vanquishes', 'Luxon Silent Surf', '', 'LuxonSS'], _
 	['Vanquishes', 'Norn', '', 'Norn'], _
 	['Vanquishes', 'Vanguard', '', 'Vanguard'], _
+	['Titles', 'Cartographer', 'All campaigns', 'Cartographer'], _
+	['Titles', 'Cartographer', 'Prophecies', 'Cartographer Prophecies'], _
+	['Titles', 'Cartographer', 'Factions', 'Cartographer Factions'], _
+	['Titles', 'Cartographer', 'Nightfall', 'Cartographer Nightfall'], _
+	['Titles', 'Cartographer', 'EotN', 'Cartographer EotN'], _
+	['Titles', 'Cartographer + Vanquisher', 'All campaigns', 'Cartographer + Vanquish'], _
+	['Titles', 'Cartographer + Vanquisher', 'Prophecies', 'Cartographer + Vanquish Prophecies'], _
+	['Titles', 'Cartographer + Vanquisher', 'Factions', 'Cartographer + Vanquish Factions'], _
+	['Titles', 'Cartographer + Vanquisher', 'Nightfall', 'Cartographer + Vanquish Nightfall'], _
+	['Titles', 'Cartographer + Vanquisher', 'EotN', 'Cartographer + Vanquish EotN'], _
 	['Titles', 'LDOA', '', 'LDOA'], _
+	['Titles', 'Vanquisher', 'All campaigns', 'Vanquisher'], _
+	['Titles', 'Vanquisher', 'Prophecies', 'Vanquisher Prophecies'], _
+	['Titles', 'Vanquisher', 'Factions', 'Vanquisher Factions'], _
+	['Titles', 'Vanquisher', 'Nightfall', 'Vanquisher Nightfall'], _
+	['Titles', 'Vanquisher', 'EotN', 'Vanquisher EotN'], _
 	['Utilities', 'Buying', 'All', 'Buying All'], _
 	['Utilities', 'Buying', 'Bones', 'Buying Bones'], _
 	['Utilities', 'Buying', 'Consets', 'Buying Consets'], _

@@ -44,6 +44,7 @@
 #include '../../lib/Utils.au3'
 #include '../../lib/Utils-Agents.au3'
 #include '../../lib/Utils-Pathing.au3'
+#include '../../lib/Utils-Completion.au3'
 
 Opt('MustDeclareVars', True)
 
@@ -109,6 +110,17 @@ Global $auto_sweep_name = 'Auto sweep'
 Global $auto_sweep_seen[1]
 Global $auto_sweep_skipped[1]
 Global $auto_sweep_seen_count = 0
+; Cartography: instead of the cells around the player, the cells from which nothing is left to uncover on the world map
+; count as seen. Square of the world map of each cell, and per square: 1 when standing there would uncover something,
+; 1 when the player stood there. The window of squares starts at first column, first row.
+Global $auto_sweep_cartography = False
+Global $auto_sweep_cell_tile[1]
+Global $auto_sweep_tile_useful[1]
+Global $auto_sweep_tile_visited[1]
+Global $auto_sweep_tile_column = 0, $auto_sweep_tile_row = 0, $auto_sweep_tile_columns = 0, $auto_sweep_tile_rows = 0
+Global $auto_sweep_tile_anchor = Null
+Global $auto_sweep_tile_timer = 0
+Global Const $AUTO_SWEEP_TILE_REFRESH_MS = 700
 ; Foes that could not be reached or killed: agent ID -> True
 Global $auto_sweep_ignored_foes[]
 Global $auto_sweep_last_mark_x = Null
@@ -150,6 +162,163 @@ Func AutoSweepStart($huntFoes, $vanquish, $coverRange, $name)
 EndFunc
 
 
+;~ Uncovers the world map from the current map: like exploring it, but only walking to where something is left to uncover
+Func AutoSweepCartography($name)
+	If Not PathingLoadMap() Then Return $PAUSE
+	$auto_sweep_cartography = AutoSweepTilesInit()
+	If Not $auto_sweep_cartography Then
+		Error($name & ': the world map cannot be read here')
+		Return $FAIL
+	EndIf
+	Local $result = AutoSweepStart(False, False, 1000, $name)
+	$auto_sweep_cartography = False
+	Return $result
+EndFunc
+
+
+;~ Square of the world map of every cell of the grid, False when the current map is not on the world map
+Func AutoSweepTilesInit()
+	$auto_sweep_tile_anchor = WorldMapAnchor()
+	If Not IsArray($auto_sweep_tile_anchor) Then Return False
+	If Not CartographyLoadMask(DllStructGetData(GetAreaInfoByID(GetMapID()), 'continent')) Or Not CartographyRead() Then Return False
+	Local $n = PathingCellCount()
+	Local $tiles[$n]
+	Local $anchorX = $auto_sweep_tile_anchor[0], $anchorY = $auto_sweep_tile_anchor[1]
+	$auto_sweep_tile_column = CartographyColumn($anchorX + $pathing_min_x / $WORLD_MAP_UNIT)
+	$auto_sweep_tile_row = CartographyRow($anchorY - ($pathing_min_y + $pathing_height * $pathing_cell) / $WORLD_MAP_UNIT)
+	$auto_sweep_tile_columns = CartographyColumn($anchorX + ($pathing_min_x + $pathing_width * $pathing_cell) / $WORLD_MAP_UNIT) - $auto_sweep_tile_column + 1
+	$auto_sweep_tile_rows = CartographyRow($anchorY - $pathing_min_y / $WORLD_MAP_UNIT) - $auto_sweep_tile_row + 1
+	For $cell = 0 To $n - 1
+		$tiles[$cell] = -1
+		If Not $pathing_walkable[$cell] Then ContinueLoop
+		$tiles[$cell] = AutoSweepTileAt(PathingCellX($cell), PathingCellY($cell))
+	Next
+	Local $count = $auto_sweep_tile_columns * $auto_sweep_tile_rows
+	Local $useful[$count], $visited[$count]
+	$auto_sweep_cell_tile = $tiles
+	$auto_sweep_tile_useful = $useful
+	$auto_sweep_tile_visited = $visited
+	Return True
+EndFunc
+
+
+;~ Index of the square of the world map a position of the current map is in, -1 when it is out of the window
+Func AutoSweepTileAt($x, $y)
+	Local $column = CartographyColumn($auto_sweep_tile_anchor[0] + $x / $WORLD_MAP_UNIT) - $auto_sweep_tile_column
+	Local $row = CartographyRow($auto_sweep_tile_anchor[1] - $y / $WORLD_MAP_UNIT) - $auto_sweep_tile_row
+	If $column < 0 Or $row < 0 Or $column >= $auto_sweep_tile_columns Or $row >= $auto_sweep_tile_rows Then Return -1
+	Return $row * $auto_sweep_tile_columns + $column
+EndFunc
+
+
+;~ Squares ([n][2] column, row) that can be uncovered from the walkable area, as of AutoSweepTilesInit. They are up to
+;~ one square outside of the rectangle of the map. $exploredToo: False for those not uncovered yet only.
+Func AutoSweepTilesToUncover($exploredToo = True)
+	Local $columns = $auto_sweep_tile_columns, $rows = $auto_sweep_tile_rows
+	Local $standable[$columns * $rows]
+	For $cell = 0 To PathingCellCount() - 1
+		If $auto_sweep_cell_tile[$cell] >= 0 And $pathing_walkable[$cell] <> 3 Then $standable[$auto_sweep_cell_tile[$cell]] = 1
+	Next
+	Local $squares[($columns + 2) * ($rows + 2)][2], $count = 0
+	For $row = -1 To $rows
+		For $column = -1 To $columns
+			If Not AutoSweepTileCounts($auto_sweep_tile_column + $column, $auto_sweep_tile_row + $row) Then ContinueLoop
+			If Not $exploredToo And CartographyIsExplored($auto_sweep_tile_column + $column, $auto_sweep_tile_row + $row) Then ContinueLoop
+			Local $near = False
+			For $r = _Max(0, $row - 1) To _Min($rows - 1, $row + 1)
+				For $c = _Max(0, $column - 1) To _Min($columns - 1, $column + 1)
+					If $standable[$r * $columns + $c] Then $near = True
+				Next
+			Next
+			If Not $near Then ContinueLoop
+			$squares[$count][0] = $auto_sweep_tile_column + $column
+			$squares[$count][1] = $auto_sweep_tile_row + $row
+			$count += 1
+		Next
+	Next
+	ReDim $squares[$count][2]
+	Return $squares
+EndFunc
+
+
+;~ True when a square can be uncovered from the current map
+Func AutoSweepTileCounts($column, $row)
+	Local Static $mapID = -1, $rectangle
+	If $mapID <> $pathing_map_id Then
+		$rectangle = WorldMapRectangle(GetAreaInfoByID($pathing_map_id))
+		$mapID = $pathing_map_id
+	EndIf
+	If $column < CartographyColumn($rectangle[0]) - 1 Or $column > Ceiling($rectangle[2] / $CARTOGRAPHY_SQUARE) Then Return False
+	If $row < CartographyRow($rectangle[1]) - 1 Or $row > Ceiling($rectangle[3] / $CARTOGRAPHY_SQUARE) Then Return False
+	Return CartographyCanUncover($column, $row)
+EndFunc
+
+
+;~ Reads what is uncovered, and marks as seen the cells from which nothing is left to uncover
+Func AutoSweepTilesRefresh($force = False)
+	If Not $force And TimerDiff($auto_sweep_tile_timer) < $AUTO_SWEEP_TILE_REFRESH_MS Then Return
+	$auto_sweep_tile_timer = TimerInit()
+	If Not CartographyRead() Then Return
+	Local $columns = $auto_sweep_tile_columns, $rows = $auto_sweep_tile_rows
+	; Squares left to uncover, with one more around the window
+	Local $left[$columns + 2][$rows + 2]
+	For $row = 0 To $rows + 1
+		For $column = 0 To $columns + 1
+			Local $x = $auto_sweep_tile_column + $column - 1, $y = $auto_sweep_tile_row + $row - 1
+			$left[$column][$row] = Not CartographyIsExplored($x, $y) And AutoSweepTileCounts($x, $y)
+		Next
+	Next
+	Local $changed = $force
+	For $row = 0 To $rows - 1
+		For $column = 0 To $columns - 1
+			Local $tile = $row * $columns + $column
+			Local $useful = 0
+			If Not $auto_sweep_tile_visited[$tile] Then
+				For $r = $row To $row + 2
+					For $c = $column To $column + 2
+						If $left[$c][$r] Then $useful = 1
+					Next
+				Next
+			EndIf
+			If $useful <> $auto_sweep_tile_useful[$tile] Then $changed = True
+			$auto_sweep_tile_useful[$tile] = $useful
+		Next
+	Next
+	If Not $changed Then Return
+	For $cell = 0 To PathingCellCount() - 1
+		If $auto_sweep_seen[$cell] == 1 Or Not $pathing_walkable[$cell] Then ContinueLoop
+		If $auto_sweep_cell_tile[$cell] >= 0 Then
+			If $auto_sweep_tile_useful[$auto_sweep_cell_tile[$cell]] Then ContinueLoop
+		EndIf
+		$auto_sweep_seen[$cell] = 1
+		If $pathing_walkable[$cell] <> 3 Then $auto_sweep_seen_count += 1
+	Next
+EndFunc
+
+
+;~ Arrived at a cell to uncover what is around its square: once the game had time to uncover it, the square is done with,
+;~ or only the cell when the player stopped just outside of the square
+Func AutoSweepTileArrived($target)
+	If Not $auto_sweep_cartography Or $auto_sweep_seen[$target] == 1 Then Return
+	Local $tile = $auto_sweep_cell_tile[$target]
+	Local $me = GetMyAgent()
+	Local $inside = $tile >= 0 And AutoSweepTileAt(DllStructGetData($me, 'X'), DllStructGetData($me, 'Y')) == $tile
+	Local $timer = TimerInit()
+	While $inside And TimerDiff($timer) < 3000
+		Sleep(500)
+		AutoSweepTilesRefresh(True)
+		If $auto_sweep_seen[$target] == 1 Then Return
+	WEnd
+	If $inside Then
+		$auto_sweep_tile_visited[$tile] = 1
+		AutoSweepTilesRefresh(True)
+	Else
+		$auto_sweep_seen[$target] = 1
+		$auto_sweep_seen_count += 1
+	EndIf
+EndFunc
+
+
 ;~ Pathing Map Dump (dev tool): reads the walkable area of the current map and writes it as text
 Func AutoSweepDumpPathingFarm()
 	If Not PathingLoadMap(True) Then Return $PAUSE
@@ -187,6 +356,7 @@ Func AutoSweepReset()
 	$auto_sweep_failure_count = 0
 	$auto_sweep_crumb_count = 0
 	$auto_sweep_crumb_next = 0
+	If $auto_sweep_cartography Then AutoSweepTilesRefresh(True)
 	AutoSweepNoteProgress()
 EndFunc
 
@@ -258,6 +428,7 @@ Func AutoSweepRun()
 			If $trip > $AUTO_SWEEP_LONG_TRIP Then Info('Nothing unseen nearby: walking ' & $trip & ' to (' & Round(PathingCellX($target)) & ', ' & Round(PathingCellY($target)) & ')')
 			Local $result = AutoSweepWalkPath(PathingPathTo($target), $target, 0)
 			If $result == $AUTO_SWEEP_WALK_STUCK Then AutoSweepTargetFailed($target)
+			If $result == $AUTO_SWEEP_WALK_ARRIVED Then AutoSweepTileArrived($target)
 			ContinueLoop
 		EndIf
 
@@ -358,6 +529,11 @@ EndFunc
 Func AutoSweepMarkSeen($force = False)
 	Local $me = GetMyAgent()
 	Local $x = DllStructGetData($me, 'X'), $y = DllStructGetData($me, 'Y')
+	If $auto_sweep_cartography Then
+		AutoSweepDropCrumb($x, $y, DllStructGetData($me, 'Plane'))
+		AutoSweepTilesRefresh()
+		Return
+	EndIf
 	If Not $force And $auto_sweep_last_mark_x <> Null Then
 		If ComputeDistance($x, $y, $auto_sweep_last_mark_x, $auto_sweep_last_mark_y) < $pathing_cell / 2 Then Return
 	EndIf
@@ -382,6 +558,8 @@ EndFunc
 
 ;~ Remembers the positions the player went through, to go back the way it came
 Func AutoSweepDropCrumb($x, $y, $plane)
+	; Just out of the map: the position is already one of the next map
+	If GetMapID() <> $pathing_map_id Or GetMapType() <> $pathing_map_type Then Return
 	If $auto_sweep_crumb_count > 0 Then
 		Local $last = Mod($auto_sweep_crumb_next - 1 + $AUTO_SWEEP_CRUMBS, $AUTO_SWEEP_CRUMBS)
 		If ComputeDistance($x, $y, $auto_sweep_crumb_positions[$last][0], $auto_sweep_crumb_positions[$last][1]) < $AUTO_SWEEP_CRUMB_SPACING Then Return
@@ -748,6 +926,7 @@ EndFunc
 Func AutoSweepWalkPath($path, $seenTarget, $foeID)
 	Local $count = UBound($path)
 	Local $checkTimer = TimerInit()
+	Local $mapID = GetMapID(), $mapType = GetMapType()
 	For $i = 0 To $count - 1
 		Local $x = $path[$i][0], $y = $path[$i][1]
 		Local $plane = UBound($path, 2) > 2 ? $path[$i][2] : DllStructGetData(GetMyAgent(), 'Plane')
@@ -760,6 +939,8 @@ Func AutoSweepWalkPath($path, $seenTarget, $foeID)
 		AutoSweepMove($x, $y, $plane)
 		While GetDistanceToPoint($me, $x, $y) > $AUTO_SWEEP_WAYPOINT_PRECISION
 			If $runtime_status <> 'RUNNING' Then Return $AUTO_SWEEP_WALK_STOP
+			; Out of the map: the waypoints are those of the map left
+			If GetMapID() <> $mapID Or GetMapType() <> $mapType Then Return $AUTO_SWEEP_WALK_STOP
 			If IsPlayerDead() Then Return $AUTO_SWEEP_WALK_FIGHT
 			Sleep(100)
 			MaintainOptionalBoosts()
