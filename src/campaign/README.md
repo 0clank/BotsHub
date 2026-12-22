@@ -22,7 +22,7 @@ and the step to resume from. Renaming a step file loses its checkmark. **Clear c
 ## Written steps
 
 A step can also be written by hand: the file says what to do and the bot finds the way, fighting the foes it meets.
-Steps `0003` to `0029` of EotN are made this way. Same file names, same progress.
+All steps of EotN (`0001` to `0029`) are made this way. Same file names, same progress.
 
 ```json
 {

@@ -165,7 +165,7 @@ Click a step in its list to resume from it.
 Progress is kept for each character: completed steps get a checkmark in the list of steps, an arrow marks the step
 being played (or the next one), and a bar shows how much of the campaign is done. **Clear checkmarks** starts over.
 
-**EotN** comes with its whole storyline, from the Hall of Monuments to the Great Destroyer (steps 3 to 29). These steps are
+**EotN** comes with its whole storyline, from Kaineng Center to the Great Destroyer (steps 1 to 29). These steps are
 written instead of recorded: they find their way on the map and use the party of the Team tab, in normal mode.
 The format is described in `src/campaign/README.md`, to change them or write others.
 
