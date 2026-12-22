@@ -25,6 +25,7 @@
 ; - A NPC that is not there is waited for (2 times 30 seconds). A dialog that had no effect is tried again
 ;   after 30 seconds, 2 times, by talking to the NPC again. The game does not tell whether a dialog worked:
 ;   only quests taken, quest rewards, and dialogs that change the map can be checked, see ActionPlaybackDialog.
+; - Pickups, signposts and chests, travels, missions and returns to the outpost are retried the same way when they fail.
 ; - Completion: end of the recording, final map of the recording reached, or map vanquished.
 #CE ===========================================================================
 
@@ -52,9 +53,12 @@ Global Const $ACTION_PLAYBACK_INFORMATIONS = 'Replays a recording made by Action
 	& '  Foes running away from the path are not chased, unless the map has to be vanquished.' & @CRLF _
 	& '  Use a build that can be played from skill 1 to 8 (no combos). Consets and summoning stones follow the options.' & @CRLF _
 	& '- Completes at the end of the recording, when its final map is reached, or when the map is vanquished.' & @CRLF _
+	& '- Every action is written in the console, numbered: [12/530] Walk to (3572, -2135).' & @CRLF _
 	& '- NPCs, foes, items and signposts are found again by model and position.' & @CRLF _
 	& '- A missing NPC is waited for 2 x 30 seconds. A failed dialog (NPC out of reach, quest not taken, map not changed)' & @CRLF _
 	& '  is tried again up to 2 times, 30 seconds apart, by talking to the NPC again.' & @CRLF _
+	& '- Pickups, chests and travels that fail are tried again the same way. With Kill foes, items that are gone are not' & @CRLF _
+	& '  waited for: the loot was picked up after the fight.' & @CRLF _
 	& '- Tick Loop Runs on the Options tab to replay the recording again and again.' & @CRLF _
 	& 'A recording that starts in an explorable area must be started from that area.'
 Global Const $ACTION_PLAYBACK_DURATION = 20 * 60 * 1000
@@ -71,6 +75,12 @@ Global Const $ACTION_PLAYBACK_RETRY_WAIT_MS = 30000
 ; Time given to a dialog to show its effect, and distance from which a NPC can be talked to
 Global Const $ACTION_PLAYBACK_DIALOG_CHECK_MS = 5000
 Global Const $ACTION_PLAYBACK_DIALOG_RANGE = 500
+; Time given to a pickup, to a chest to drop its item, and to a mission or a return to the outpost to start loading
+Global Const $ACTION_PLAYBACK_PICKUP_CHECK_MS = 5000
+Global Const $ACTION_PLAYBACK_CHEST_CHECK_MS = 5000
+Global Const $ACTION_PLAYBACK_TRAVEL_CHECK_MS = 20000
+; Items this close to a chest came out of it
+Global Const $ACTION_PLAYBACK_CHEST_DROP_RANGE = 600
 ; Killing foes on the way: heroes can take a while to resurrect the player in the middle of a fight
 Global Const $ACTION_PLAYBACK_FIGHT_DEAD_TIMEOUT_MS = 120000
 ; Killing foes on the way: longest pause kept before an action other than walking (NPC talks, dialogs...)
@@ -93,8 +103,15 @@ Global $action_playback_completion = $ACTION_COMPLETION_END
 Global $action_playback_talk = Null
 Global $action_playback_talk_missing = False
 Global $action_playback_talk_dialogs[0]
+; Current chest or signpost: its event (Null if none), whether it was never found, and agent ID of the last chest opened
+Global $action_playback_chest = Null
+Global $action_playback_chest_missing = False
+Global $action_playback_opened_chest = 0
 ; Recorded place of the event being replayed, fights stay around it: map, x, y
 Global $action_playback_place[3] = [0, 0, 0]
+
+; Recorded pauses of at least this long are written in the console
+Global Const $ACTION_PLAYBACK_LOGGED_WAIT_MS = 2000
 
 
 ;~ Playback bot: one replay of the chosen recording per run
@@ -209,6 +226,7 @@ Func ActionPlaybackSetup()
 			Error('This recording starts in ' & $start['map_name'] & ', an explorable area: go there and start again')
 			Return $FAIL
 		EndIf
+		Info('Travelling to the start map, ' & ActionRecordingMapName($startMap))
 		If TravelToOutpost($startMap, $district_name) == $FAIL Then Return $FAIL
 	EndIf
 
@@ -216,6 +234,7 @@ Func ActionPlaybackSetup()
 	If GetMapType() == $ID_OUTPOST Then
 		If $setupParty Then ActionPlaybackSetupHeroes($action_playback_header['party'])
 		If $setupBuilds Then ActionPlaybackSetupBuilds($action_playback_header['party'])
+		Info('Setting ' & ($start['hard_mode'] ? 'hard' : 'normal') & ' mode')
 		SwitchMode($start['hard_mode'] ? $ID_HARD_MODE : $ID_NORMAL_MODE)
 		RandomSleep(300)
 	ElseIf $setupParty Or $setupBuilds Then
@@ -290,18 +309,28 @@ Func ActionPlaybackRun()
 	Local $clock = TimerInit()
 	Local $finalMapIndex = ActionPlaybackFinalMapIndex()
 	ActionPlaybackStartTalk(Null)
+	ActionPlaybackForgetChest()
+	; Number of the action in the console, among the replayed ones
+	Local $step = 0, $stepCount = 0
+	For $i = 0 To $count - 1
+		Local $counted = $action_playback_events[$i]
+		If ActionPlaybackIsReplayed($counted['type']) Then $stepCount += 1
+	Next
 	For $i = 0 To $count - 1
 		If $runtime_status <> 'RUNNING' Then Return $PAUSE
 		Local $event = $action_playback_events[$i]
 		Local $type = $event['type']
 		If Not ActionPlaybackIsReplayed($type) Then ContinueLoop
+		$step += 1
 
 		; Wait as long as the player did between the previous action and this one
 		; When killing foes, the time spent walking and fighting is not the recorded one: only short pauses before actions are kept
 		If $type <> 'map' And Not ($action_playback_kill_foes And $type == 'pos') Then
 			Local $wait = $event['t'] - $previousTime - TimerDiff($clock)
 			Local $maxWait = $action_playback_kill_foes ? $ACTION_PLAYBACK_FIGHT_MAX_WAIT_MS : $ACTION_PLAYBACK_MAX_WAIT_MS
-			If $wait > 0 And Not ActionPlaybackSleep(_Min($wait, $maxWait)) Then Return $PAUSE
+			$wait = _Min($wait, $maxWait)
+			If $wait >= $ACTION_PLAYBACK_LOGGED_WAIT_MS Then Info('Waiting ' & Round($wait / 1000) & ' s, as recorded')
+			If $wait > 0 And Not ActionPlaybackSleep($wait) Then Return $PAUSE
 		EndIf
 		$previousTime = $event['t']
 		$clock = TimerInit()
@@ -316,6 +345,7 @@ Func ActionPlaybackRun()
 			If $runtime_status <> 'RUNNING' Then Return $PAUSE
 		EndIf
 
+		Info('[' & $step & '/' & $stepCount & '] ' & ActionPlaybackEventText($event))
 		If ActionPlaybackEvent($event, $i) == $FAIL Then Return $FAIL
 		If $type == 'map' Then $clock = TimerInit()
 		If $type == 'stop' Then ExitLoop
@@ -388,7 +418,14 @@ Func ActionPlaybackFight()
 	$options['fightRange'] = $ACTION_PLAYBACK_FIGHT_RANGE
 	$options['abortCondition'] = ActionPlaybackStopRequested
 	$options['leash'] = ActionPlaybackLeash()
-	Return KillFoesInArea($options)
+	$fight_leash = $options['leash']
+	; Foes too far from the path are left alone
+	Local $foesCount = CountFoesInRangeOfAgent(GetMyAgent(), $ACTION_PLAYBACK_FIGHT_RANGE, IsWithinFightLeash)
+	If $foesCount == 0 Then Return $SUCCESS
+	Info('Fighting ' & $foesCount & ' foe(s)')
+	Local $result = KillFoesInArea($options)
+	If $result <> $FAIL And $runtime_status == 'RUNNING' And Not IsPlayerDead() Then Info('Fight over')
+	Return $result
 EndFunc
 
 
@@ -427,6 +464,7 @@ Func ActionPlaybackWaitWhileDead()
 		Error(IsPlayerAndPartyWiped() ? 'Party wiped, stopping the playback' : 'Player stayed dead, stopping the playback')
 		Return $FAIL
 	EndIf
+	Info('Resurrected, going on')
 	Return $SUCCESS
 EndFunc
 
@@ -461,6 +499,37 @@ Func ActionPlaybackFinish()
 EndFunc
 
 
+;~ Text of an event in the console: every replayed event has one
+Func ActionPlaybackEventText($event)
+	Switch $event['type']
+		Case 'pos'
+			Return 'Walk to (' & $event['x'] & ', ' & $event['y'] & ')'
+		Case 'attack'
+			Return 'Attack ' & ActionRecordingTargetText($event)
+		Case 'call_target'
+			Return 'Call target ' & ActionRecordingTargetText($event)
+		Case 'cancel'
+			Return 'Cancel action'
+		Case 'follow'
+			Return 'Follow ' & ActionRecordingTargetText($event)
+		Case 'item_equip'
+			Return 'Equip item ' & ActionValue($event, 'item_model', '?')
+		Case 'hero_behavior'
+			Return 'Hero ' & $event['hero'] & ' behaviour ' & $event['behavior']
+		Case 'hero_lock_target'
+			Return 'Hero ' & $event['hero'] & ' locks target ' & ActionRecordingTargetText($event)
+		Case 'hero_skill_toggle'
+			Return 'Hero ' & $event['hero'] & ' toggles skill ' & $event['slot']
+		Case 'chat'
+			If $event['channel'] <> '/' Then Return 'Chat message, not repeated'
+		Case 'stop'
+			Return 'End of the recording'
+	EndSwitch
+	Local $text = ActionRecordingEventText($event)
+	Return $text == '' ? StringReplace($event['type'], '_', ' ') : $text
+EndFunc
+
+
 ;~ Replay one event
 Func ActionPlaybackEvent($event, $index)
 	Local $agent
@@ -469,6 +538,7 @@ Func ActionPlaybackEvent($event, $index)
 			ActionPlaybackWalk($event['x'], $event['y'], ActionPlaybackNextIsPath($index) ? $ACTION_PLAYBACK_PATH_PRECISION : $ACTION_PLAYBACK_STOP_PRECISION, $event['map'])
 		Case 'map'
 			ActionPlaybackStartTalk(Null)
+			ActionPlaybackForgetChest()
 			Return ActionPlaybackWaitMap($event)
 		Case 'skill'
 			ActionPlaybackSkill($event)
@@ -477,38 +547,37 @@ Func ActionPlaybackEvent($event, $index)
 			If $event['hero'] > 0 And $event['hero'] <= GetHeroCount() And $event['slot'] > 0 Then UseHeroSkill($event['hero'], $event['slot'], $agent)
 		Case 'attack'
 			$agent = ActionPlaybackFindAgent($event)
-			If $agent <> Null Then Attack($agent, ActionValue($event, 'call', 0) <> 0)
+			If $agent == Null Then Return ActionPlaybackMissing($event, 'foe')
+			Attack($agent, ActionValue($event, 'call', 0) <> 0)
 		Case 'call_target'
 			$agent = ActionPlaybackFindAgent($event)
-			If $agent <> Null Then CallTarget($agent)
+			If $agent == Null Then Return ActionPlaybackMissing($event, 'target')
+			CallTarget($agent)
 		Case 'cancel'
 			CancelAction()
 		Case 'npc'
 			ActionPlaybackTalk($event)
 		Case 'follow'
 			$agent = ActionPlaybackFindAgent($event)
-			If $agent <> Null Then GoPlayer($agent)
+			If $agent == Null Then Return ActionPlaybackMissing($event, 'player')
+			GoPlayer($agent)
 		Case 'signpost'
 			ActionPlaybackStartTalk(Null)
-			$agent = ActionPlaybackFindAgent($event)
-			If $agent == Null Then Return ActionPlaybackMissing($event, 'signpost')
-			GoToSignpost($agent)
+			ActionPlaybackSignpost($event)
 		Case 'pickup'
 			ActionPlaybackPickUp($event)
 		Case 'open_chest'
-			SendPacket(0x8, $HEADER_OPEN_CHEST, ActionValue($event, 'value', 2))
-			RandomSleep(500)
+			ActionPlaybackOpenChest($event)
 		Case 'dialog'
 			ActionPlaybackDialog($event, $index)
 		Case 'travel'
 			ActionPlaybackTravel($event)
 		Case 'enter_mission'
-			Info('Entering mission')
-			EnterChallenge()
+			ActionPlaybackLeaveMap('Entering the mission', EnterChallenge)
 		Case 'enter_foreign_mission'
-			EnterChallengeForeign()
+			ActionPlaybackLeaveMap('Entering the mission', EnterChallengeForeign)
 		Case 'return_outpost'
-			ReturnToOutpost()
+			If GetMapType() <> $ID_OUTPOST Then ActionPlaybackLeaveMap('Returning to the outpost', ReturnToOutpost)
 		Case 'leave_party'
 			LeaveParty()
 		Case 'weapon_set'
@@ -570,24 +639,29 @@ EndFunc
 ;~ Talk to a NPC. When it is not there, wait for it 2 times 30 seconds before going on without it
 Func ActionPlaybackTalk($event)
 	ActionPlaybackStartTalk($event)
-	Local $kind = ActionValue($event, 'target_kind', 'none')
-	; A NPC the recorder could not identify can never be found
-	If $kind <> 'none' And $kind <> 'gone' Then
-		For $retry = 1 To $ACTION_PLAYBACK_RETRIES
-			If ActionPlaybackIsAgentThere($event) Then ExitLoop
-			Warn('NPC ' & ActionValue($event, 'target_model', '') & ' not found, waiting 30 seconds (' & $retry & '/' & $ACTION_PLAYBACK_RETRIES & ')')
-			If ActionPlaybackWaitUntil($ACTION_PLAYBACK_RETRY_WAIT_MS, ActionPlaybackIsAgentThere, $event) Then ExitLoop
-			If $runtime_status <> 'RUNNING' Or IsPlayerDead() Then Return
-		Next
-	EndIf
-	Local $agent = ActionPlaybackFindAgent($event)
+	Local $agent = ActionPlaybackWaitForAgent($event, 'NPC')
+	If $agent == Null And ($runtime_status <> 'RUNNING' Or IsPlayerDead()) Then Return
 	If $agent == Null Then
 		$action_playback_talk_missing = True
 		ActionPlaybackMissing($event, 'NPC')
 		Return
 	EndIf
-	Info('Talking to NPC ' & $event['target_model'])
 	GoToNPC($agent)
+EndFunc
+
+
+;~ Agent of an event. When it is not there, wait for it 2 times 30 seconds; Null when it never shows up
+Func ActionPlaybackWaitForAgent($event, $what)
+	Local $kind = ActionValue($event, 'target_kind', 'none')
+	; An agent the recorder could not identify can never be found
+	If $kind == 'none' Or $kind == 'gone' Then Return Null
+	For $retry = 1 To $ACTION_PLAYBACK_RETRIES
+		If ActionPlaybackIsAgentThere($event) Then ExitLoop
+		Warn($what & ' ' & ActionValue($event, $kind == 'gadget' ? 'target_gadget' : 'target_model', '') & ' not found, waiting 30 seconds (' & $retry & '/' & $ACTION_PLAYBACK_RETRIES & ')')
+		If ActionPlaybackWaitUntil($ACTION_PLAYBACK_RETRY_WAIT_MS, ActionPlaybackIsAgentThere, $event) Then ExitLoop
+		If $runtime_status <> 'RUNNING' Or IsPlayerDead() Then Return Null
+	Next
+	Return ActionPlaybackFindAgent($event)
 EndFunc
 
 
@@ -603,7 +677,6 @@ Func ActionPlaybackDialog($event, $index)
 	Local $dialogID = $event['id']
 	; No NPC talk was replayed before: nobody to talk to again
 	If $action_playback_talk == Null Then
-		Info('Dialog ' & $event['hex'])
 		Dialog($dialogID)
 		RandomSleep(400)
 		Return
@@ -640,7 +713,7 @@ Func ActionPlaybackDialog($event, $index)
 		If ActionPlaybackIsTalkInRange() Then
 			; The first time, the previous dialogs of the conversation were just sent
 			For $i = ($retry == 0 ? $count : 0) To $count
-				Info('Dialog 0x' & Hex($action_playback_talk_dialogs[$i], 8))
+				If $retry > 0 Then Info('Dialog 0x' & Hex($action_playback_talk_dialogs[$i], 8))
 				Dialog($action_playback_talk_dialogs[$i])
 				RandomSleep($i < $count ? 1000 : 400)
 			Next
@@ -689,12 +762,12 @@ EndFunc
 
 
 ;~ Wait until a condition is true, at most for the given time; foes that show up meanwhile are fought when killing foes
-;~ Returns whether the condition is true; stops early when the bot is paused or the player dies
-Func ActionPlaybackWaitUntil($duration, $condition, $argument)
+;~ Returns whether the condition is true; stops early when the bot is paused or the player dies ($evenDead: goes on when dead)
+Func ActionPlaybackWaitUntil($duration, $condition, $argument, $evenDead = False)
 	Local $timer = TimerInit()
 	While True
 		If $condition($argument) Then Return True
-		If $runtime_status <> 'RUNNING' Or IsPlayerDead() Then Return False
+		If $runtime_status <> 'RUNNING' Or (IsPlayerDead() And Not $evenDead) Then Return False
 		If TimerDiff($timer) >= $duration Then Return False
 		If $action_playback_kill_foes Then ActionPlaybackFight()
 		Sleep(500)
@@ -716,7 +789,10 @@ EndFunc
 
 ;~ Walk to a path point; gives up (without failing) if blocked, the next point usually unblocks
 Func ActionPlaybackWalk($x, $y, $precision, $mapID)
-	If GetMapID() <> $mapID Then Return
+	If GetMapID() <> $mapID Then
+		Info('Skipped: this point is in ' & ActionRecordingMapName($mapID) & ', now in ' & ActionRecordingMapName(GetMapID()))
+		Return
+	EndIf
 	Local $me = GetMyAgent()
 	Local $distance = GetDistanceToPoint($me, $x, $y)
 	If $distance <= $precision Then Return
@@ -727,7 +803,7 @@ Func ActionPlaybackWalk($x, $y, $precision, $mapID)
 	While GetDistanceToPoint($me, $x, $y) > $precision
 		If $runtime_status <> 'RUNNING' Or GetMapID() <> $mapID Or IsPlayerDead() Then Return
 		If TimerDiff($timer) > $timeout Then
-			Debug('Playback: could not reach (' & $x & ', ' & $y & ')')
+			Warn('Could not reach (' & $x & ', ' & $y & '), going on')
 			Return
 		EndIf
 		Sleep(50)
@@ -800,8 +876,8 @@ Func ActionPlaybackSkill($event)
 EndFunc
 
 
-;~ Item on the ground: closest item of the same model near the recorded place
-Func ActionPlaybackPickUp($event)
+;~ Item on the ground near the recorded place: closest item of the same model, Null when none
+Func ActionPlaybackFindItem($event)
 	Local $model = ActionValue($event, 'target_item_model', 0)
 	Local $x = ActionValue($event, 'target_x', $event['x'])
 	Local $y = ActionValue($event, 'target_y', $event['y'])
@@ -816,34 +892,200 @@ Func ActionPlaybackPickUp($event)
 		$bestItem = $item
 		$bestDistance = $distance
 	Next
-	If $bestItem == Null Then
-		; When killing foes, the loot is usually picked up already after the fight
-		If $action_playback_kill_foes Then
-			Debug('Playback: item ' & $model & ' already picked up or gone')
+	Return $bestItem
+EndFunc
+
+
+Func ActionPlaybackIsItemThere($event)
+	Return ActionPlaybackFindItem($event) <> Null
+EndFunc
+
+
+Func ActionPlaybackIsAgentGone($agentID)
+	Return Not GetAgentExists($agentID)
+EndFunc
+
+
+;~ Pick up an item. When it is not there or stays on the ground, try again 2 times, 30 seconds apart
+Func ActionPlaybackPickUp($event)
+	Local $model = ActionValue($event, 'target_item_model', 0)
+	For $retry = 0 To $ACTION_PLAYBACK_RETRIES
+		Local $item = ActionPlaybackFindItem($event)
+		Local $next = 'trying again in 30 seconds (' & ($retry + 1) & '/' & $ACTION_PLAYBACK_RETRIES & ')'
+		If $item == Null Then
+			; When killing foes, the loot is usually picked up already after the fight: nothing to wait for
+			If $action_playback_kill_foes Then
+				Info('Item ' & $model & ' already picked up or gone')
+				Return
+			EndIf
+			If $retry < $ACTION_PLAYBACK_RETRIES Then
+				Warn('Item ' & $model & ' not found, ' & $next)
+				ActionPlaybackWaitUntil($ACTION_PLAYBACK_RETRY_WAIT_MS, ActionPlaybackIsItemThere, $event)
+			EndIf
 		Else
-			ActionPlaybackMissing($event, 'item')
+			Local $agentID = DllStructGetData($item, 'AgentID')
+			PickUpItem($item)
+			If ActionPlaybackWaitUntil($ACTION_PLAYBACK_PICKUP_CHECK_MS, ActionPlaybackIsAgentGone, $agentID) Then Return
+			If $runtime_status <> 'RUNNING' Or IsPlayerDead() Then Return
+			If CountSlots() == 0 Then
+				Warn('Item ' & $model & ' could not be picked up, the inventory is full: skipped')
+				Return
+			EndIf
+			If $retry < $ACTION_PLAYBACK_RETRIES Then
+				Warn('Item ' & $model & ' could not be picked up, ' & $next)
+				If ActionPlaybackWaitUntil($ACTION_PLAYBACK_RETRY_WAIT_MS, ActionPlaybackIsAgentGone, $agentID) Then Return
+			EndIf
 		EndIf
+		If $runtime_status <> 'RUNNING' Or IsPlayerDead() Then Return
+	Next
+	If $item == Null Then
+		ActionPlaybackMissing($event, 'item')
+	Else
+		Warn('Item ' & $model & ' could not be picked up after ' & $ACTION_PLAYBACK_RETRIES & ' retries, going on')
+	EndIf
+EndFunc
+
+
+Func ActionPlaybackForgetChest()
+	$action_playback_chest = Null
+	$action_playback_chest_missing = False
+	$action_playback_opened_chest = 0
+EndFunc
+
+
+;~ Go to a signpost or a chest. When it is not there, wait for it 2 times 30 seconds before going on without it
+Func ActionPlaybackSignpost($event)
+	$action_playback_chest = $event
+	$action_playback_chest_missing = False
+	Local $agent = ActionPlaybackWaitForAgent($event, 'Chest or signpost')
+	If $agent == Null Then
+		If $runtime_status <> 'RUNNING' Or IsPlayerDead() Then Return
+		$action_playback_chest_missing = True
+		ActionPlaybackMissing($event, 'chest or signpost')
 		Return
 	EndIf
-	Local $agentID = DllStructGetData($bestItem, 'AgentID')
-	PickUpItem($bestItem)
-	Local $timer = TimerInit()
-	While GetAgentExists($agentID) And TimerDiff($timer) < 5000 And $runtime_status == 'RUNNING'
-		Sleep(100)
-	WEnd
+	GoToSignpost($agent)
+EndFunc
+
+
+;~ Open the chest walked to. When nothing came out of it, go to it and open it again, 2 times, 30 seconds apart.
+;~ A chest is taken as open once a lockpick is used or an item drops next to it.
+Func ActionPlaybackOpenChest($event)
+	If $action_playback_chest_missing Then
+		Warn('Chest not opened, it was not found')
+		Return
+	EndIf
+	Local $value = ActionValue($event, 'value', 2)
+	Local $chest = $action_playback_chest == Null ? Null : ActionPlaybackFindAgent($action_playback_chest)
+	Local $chestID = $chest == Null ? 0 : DllStructGetData($chest, 'ID')
+	; Recorded twice on the same chest
+	If $chestID <> 0 And $chestID == $action_playback_opened_chest Then
+		Info('Chest already opened')
+		Return
+	EndIf
+
+	Local $center = $chest == Null ? GetMyAgent() : $chest
+	Local $before[]
+	$before['x'] = DllStructGetData($center, 'X')
+	$before['y'] = DllStructGetData($center, 'Y')
+	$before['lockpicks'] = GetInventoryItemCount($ID_LOCKPICK)
+	$before['items'] = ActionPlaybackItemsAround($before['x'], $before['y'])
+	; Chests of explorable areas need a lockpick (value 2) or their key: without lockpick, waiting does not help
+	Local $noLockpick = $chest <> Null And $value == 2 And $before['lockpicks'] == 0 And $MAP_CHESTS_IDS[DllStructGetData($chest, 'GadgetID')] <> Null
+
+	For $retry = 0 To $ACTION_PLAYBACK_RETRIES
+		If $retry > 0 Then
+			Warn('The chest did not open, trying again in 30 seconds (' & $retry & '/' & $ACTION_PLAYBACK_RETRIES & ')')
+			If ActionPlaybackWaitUntil($ACTION_PLAYBACK_RETRY_WAIT_MS, ActionPlaybackIsChestOpened, $before) Then ExitLoop
+			If $runtime_status <> 'RUNNING' Or IsPlayerDead() Then Return
+			If $action_playback_chest <> Null Then $chest = ActionPlaybackFindAgent($action_playback_chest)
+			If $chest <> Null Then GoToSignpost($chest)
+		EndIf
+		SendPacket(0x8, $HEADER_OPEN_CHEST, $value)
+		RandomSleep(500)
+		If ActionPlaybackWaitUntil($ACTION_PLAYBACK_CHEST_CHECK_MS, ActionPlaybackIsChestOpened, $before) Then ExitLoop
+		If $runtime_status <> 'RUNNING' Or IsPlayerDead() Then Return
+		If $noLockpick Then
+			Warn('The chest did not open and there is no lockpick left: skipped')
+			Return
+		EndIf
+		If $retry == $ACTION_PLAYBACK_RETRIES Then
+			Warn('The chest did not open after ' & $ACTION_PLAYBACK_RETRIES & ' retries, going on')
+			Return
+		EndIf
+	Next
+	$action_playback_opened_chest = $chestID
+EndFunc
+
+
+;~ IDs of the items on the ground next to a chest: |id|id|
+Func ActionPlaybackItemsAround($x, $y)
+	Local $items = '|'
+	For $agent In GetAgentArray($ID_AGENT_TYPE_ITEM)
+		If DllStructGetData($agent, 'Type') <> $ID_AGENT_TYPE_ITEM Then ContinueLoop
+		If GetDistanceToPoint($agent, $x, $y) <= $ACTION_PLAYBACK_CHEST_DROP_RANGE Then $items &= DllStructGetData($agent, 'ID') & '|'
+	Next
+	Return $items
+EndFunc
+
+
+;~ True once a lockpick was used or an item that was not there before lies next to the chest
+Func ActionPlaybackIsChestOpened($before)
+	For $id In StringSplit(ActionPlaybackItemsAround($before['x'], $before['y']), '|', 2)
+		If $id <> '' And Not StringInStr($before['items'], '|' & $id & '|') Then Return True
+	Next
+	Return GetInventoryItemCount($ID_LOCKPICK) < $before['lockpicks']
 EndFunc
 
 
 ;~ Travel: same map means a district change, otherwise the district chosen in the options is used
+;~ A failed travel is tried again 2 times, 30 seconds apart. A district change is not checked.
 Func ActionPlaybackTravel($event)
 	Local $mapID = $event['to_map']
-	Info('Travelling to ' & ActionRecordingMapName($mapID))
 	If GetMapID() == $mapID Then
 		MoveMap($mapID, $event['region'], 0, $event['language'])
 		WaitMapLoading($mapID, 30000)
-	Else
-		TravelToOutpost($mapID, $district_name)
+		Return
 	EndIf
+	For $retry = 0 To $ACTION_PLAYBACK_RETRIES
+		If $retry > 0 Then
+			Warn('Travel to ' & ActionRecordingMapName($mapID) & ' failed, trying again in 30 seconds (' & $retry & '/' & $ACTION_PLAYBACK_RETRIES & ')')
+			If ActionPlaybackWaitUntil($ACTION_PLAYBACK_RETRY_WAIT_MS, ActionPlaybackIsInMap, $mapID, True) Then Return
+			If $runtime_status <> 'RUNNING' Then Return
+		EndIf
+		If TravelToOutpost($mapID, $district_name) <> $FAIL Then Return
+		If $runtime_status <> 'RUNNING' Then Return
+	Next
+	Warn('Travel to ' & ActionRecordingMapName($mapID) & ' failed after ' & $ACTION_PLAYBACK_RETRIES & ' retries, going on')
+EndFunc
+
+
+Func ActionPlaybackIsInMap($mapID)
+	Return GetMapID() == $mapID
+EndFunc
+
+
+;~ Enter a mission or return to the outpost. When the map does not change, try again 2 times, 30 seconds apart
+Func ActionPlaybackLeaveMap($what, $action)
+	; The type too: a mission has the same map ID as its outpost
+	Local $from[2] = [GetMapID(), GetMapType()]
+	For $retry = 0 To $ACTION_PLAYBACK_RETRIES
+		If $retry > 0 Then
+			Warn($what & ' failed, trying again in 30 seconds (' & $retry & '/' & $ACTION_PLAYBACK_RETRIES & ')')
+			If ActionPlaybackWaitUntil($ACTION_PLAYBACK_RETRY_WAIT_MS, ActionPlaybackHasLeftMap, $from, True) Then Return
+			If $runtime_status <> 'RUNNING' Then Return
+		EndIf
+		$action()
+		; The party of a resigned run is dead: go on waiting
+		If ActionPlaybackWaitUntil($ACTION_PLAYBACK_TRAVEL_CHECK_MS, ActionPlaybackHasLeftMap, $from, True) Then Return
+		If $runtime_status <> 'RUNNING' Then Return
+	Next
+	Warn($what & ' failed after ' & $ACTION_PLAYBACK_RETRIES & ' retries, going on')
+EndFunc
+
+
+Func ActionPlaybackHasLeftMap($from)
+	Return GetMapID() <> $from[0] Or GetMapType() <> $from[1]
 EndFunc
 
 
@@ -924,7 +1166,7 @@ EndFunc
 
 
 Func ActionPlaybackMissing($event, $what)
-	Warn('Playback: ' & $what & ' ' & ActionValue($event, 'target_model', '') & ' not found near (' _
+	Warn('Playback: ' & $what & ' ' & ActionValue($event, 'target_model', ActionValue($event, 'target_item_model', ActionValue($event, 'target_gadget', ''))) & ' not found near (' _
 		& ActionValue($event, 'target_x', $event['x']) & ', ' & ActionValue($event, 'target_y', $event['y']) & '), skipped')
 	Return $SUCCESS
 EndFunc

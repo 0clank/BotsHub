@@ -398,6 +398,67 @@ Func ActionRecordingParseCampaignFileName($fileName)
 	Return $step
 EndFunc
 
+
+;~ Text describing an action in the console, '' for the ones not worth showing while recording
+Func ActionRecordingEventText($event)
+	Local $text = ''
+	Switch $event['type']
+		Case 'map'
+			$text = 'Map: ' & $event['map_name']
+		Case 'skill'
+			$text = 'Skill ' & $event['slot'] & ' (' & $event['skill'] & ') on ' & ActionRecordingTargetText($event)
+		Case 'hero_skill'
+			$text = 'Hero ' & $event['hero'] & ' skill ' & $event['slot'] & ' on ' & ActionRecordingTargetText($event)
+		Case 'npc'
+			$text = 'Talk to ' & ActionRecordingTargetText($event)
+		Case 'dialog'
+			$text = 'Dialog ' & $event['hex']
+		Case 'pickup'
+			$text = 'Pick up ' & ActionRecordingTargetText($event)
+		Case 'signpost'
+			$text = 'Go to signpost ' & ActionRecordingTargetText($event)
+		Case 'open_chest'
+			$text = 'Open chest'
+		Case 'travel'
+			$text = 'Travel to ' & $event['to_map_name']
+		Case 'enter_mission', 'enter_foreign_mission', 'return_outpost', 'skip_cinematic', 'leave_party'
+			$text = StringReplace($event['type'], '_', ' ')
+		Case 'weapon_set'
+			$text = 'Weapon set ' & $event['set']
+		Case 'difficulty'
+			$text = $event['mode'] == $ID_HARD_MODE ? 'Hard mode' : 'Normal mode'
+		Case 'hero_add', 'hero_kick'
+			$text = StringReplace($event['type'], '_', ' ') & ' ' & ActionValue($event, 'name', $event['hero_id'])
+		Case 'henchman_add', 'henchman_kick'
+			$text = StringReplace($event['type'], '_', ' ') & ' ' & ActionRecordingTargetText($event)
+		Case 'hero_flag', 'flag_all'
+			$text = ($event['type'] == 'flag_all' ? 'Flag all' : 'Flag hero ' & $event['hero']) _
+				& ($event['clear'] ? ' cleared' : ' at (' & $event['to_x'] & ', ' & $event['to_y'] & ')')
+		Case 'item_use'
+			$text = 'Use item ' & ActionValue($event, 'item_model', '?')
+		Case 'chat'
+			$text = 'Chat ' & $event['channel'] & $event['text']
+		Case 'build_change'
+			$text = 'Build changed'
+	EndSwitch
+	Return $text
+EndFunc
+
+
+Func ActionRecordingTargetText($event)
+	Switch ActionValue($event, 'target_kind', 'none')
+		Case 'none'
+			Return 'no target'
+		Case 'self'
+			Return 'self'
+		Case 'hero'
+			Return 'hero ' & $event['target_hero']
+		Case 'player'
+			Return ActionValue($event, 'target_name', 'player')
+		Case Else
+			Return $event['target_kind'] & ' ' & ActionValue($event, 'target_model', '?')
+	EndSwitch
+EndFunc
 #EndRegion Shared with Action Playback
 
 
@@ -1037,65 +1098,8 @@ EndFunc
 
 ;~ Console line for the actions worth seeing while playing
 Func ActionRecorderLog($event)
-	Local $text = ''
-	Switch $event['type']
-		Case 'map'
-			$text = 'Map: ' & $event['map_name']
-		Case 'skill'
-			$text = 'Skill ' & $event['slot'] & ' (' & $event['skill'] & ') on ' & ActionRecorderTargetText($event)
-		Case 'hero_skill'
-			$text = 'Hero ' & $event['hero'] & ' skill ' & $event['slot'] & ' on ' & ActionRecorderTargetText($event)
-		Case 'npc'
-			$text = 'Talk to ' & ActionRecorderTargetText($event)
-		Case 'dialog'
-			$text = 'Dialog ' & $event['hex']
-		Case 'pickup'
-			$text = 'Pick up ' & ActionRecorderTargetText($event)
-		Case 'signpost'
-			$text = 'Go to signpost ' & ActionRecorderTargetText($event)
-		Case 'open_chest'
-			$text = 'Open chest'
-		Case 'travel'
-			$text = 'Travel to ' & $event['to_map_name']
-		Case 'enter_mission', 'enter_foreign_mission', 'return_outpost', 'skip_cinematic', 'leave_party'
-			$text = StringReplace($event['type'], '_', ' ')
-		Case 'weapon_set'
-			$text = 'Weapon set ' & $event['set']
-		Case 'difficulty'
-			$text = $event['mode'] == $ID_HARD_MODE ? 'Hard mode' : 'Normal mode'
-		Case 'hero_add', 'hero_kick'
-			$text = StringReplace($event['type'], '_', ' ') & ' ' & ActionValue($event, 'name', $event['hero_id'])
-		Case 'henchman_add', 'henchman_kick'
-			$text = StringReplace($event['type'], '_', ' ') & ' ' & ActionRecorderTargetText($event)
-		Case 'hero_flag', 'flag_all'
-			$text = ($event['type'] == 'flag_all' ? 'Flag all' : 'Flag hero ' & $event['hero']) _
-				& ($event['clear'] ? ' cleared' : ' at (' & $event['to_x'] & ', ' & $event['to_y'] & ')')
-		Case 'item_use'
-			$text = 'Use item ' & ActionValue($event, 'item_model', '?')
-		Case 'chat'
-			$text = 'Chat ' & $event['channel'] & $event['text']
-		Case 'build_change'
-			$text = 'Build changed'
-		Case Else
-			Return
-	EndSwitch
-	Info('[rec ' & Round($event['t'] / 1000, 1) & 's] ' & $text)
-EndFunc
-
-
-Func ActionRecorderTargetText($event)
-	Switch ActionValue($event, 'target_kind', 'none')
-		Case 'none'
-			Return 'no target'
-		Case 'self'
-			Return 'self'
-		Case 'hero'
-			Return 'hero ' & $event['target_hero']
-		Case 'player'
-			Return ActionValue($event, 'target_name', 'player')
-		Case Else
-			Return $event['target_kind'] & ' ' & ActionValue($event, 'target_model', '?')
-	EndSwitch
+	Local $text = ActionRecordingEventText($event)
+	If $text <> '' Then Info('[rec ' & Round($event['t'] / 1000, 1) & 's] ' & $text)
 EndFunc
 
 
