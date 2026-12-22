@@ -20,6 +20,7 @@
 ;   The class or faction part is 'All' (or left out) for steps every character plays.
 ;   The bot plays the steps in index order, at each index the recording made for the character's class
 ;   and faction, else the one for every class. Steps without a recording for the character are skipped.
+; - The steps completed and the step to resume from are kept for each character in conf/campaign_progress.ini.
 #CE ===========================================================================
 
 #include-once
@@ -47,8 +48,10 @@ Global Const $CAMPAIGN_INFORMATIONS = 'Plays the steps of a campaign one after t
 	& '- At each index, the recording for the character''s class and faction is played, else the one for every class.' & @CRLF _
 	& '  Steps with no recording for the character are skipped.' & @CRLF _
 	& '- Each recording is played exactly as it was recorded: the Playback settings are not used.' & @CRLF _
-	& '- Resume from: the step to start at. It moves on after each step played, so a stopped campaign goes on where it stopped,' & @CRLF _
+	& '- Click a step of the list to resume from it. The arrow moves on after each step played, so a stopped campaign goes on where it stopped,' & @CRLF _
 	& '  and goes back to the first step when the campaign is complete.' & @CRLF _
+	& '- Each character has its own progress: the steps it completed have a checkmark, the arrow is the step being played or the next one.' & @CRLF _
+	& '  Clear checkmarks forgets the progress of the character in this campaign.' & @CRLF _
 	& 'Record the steps with Action Recorder, choosing the campaign, class, faction and index, then move the files to src/campaign.'
 
 Global Const $RECORDED_BOTS_SOURCE_FOLDER = @ScriptDir & '\src\'
@@ -69,11 +72,17 @@ Global Const $CAMPAIGN_CATEGORY = 'Campaign'
 Global Const $CAMPAIGN_FARM_PREFIX = 'Campaign: '
 Global Const $CAMPAIGN_FARM_DURATION = 4 * 60 * 60 * 1000
 Global Const $CAMPAIGN_CLASS_AUTO = 'auto'
+; Progress of the characters: one section per character and campaign, holding the completed recordings and the step to resume from
+Global Const $CAMPAIGN_PROGRESS_FILE = @ScriptDir & '\conf\campaign_progress.ini'
 
 ; Recorded bot farm -> recording file
 Global $recorded_bot_files[]
 ; Campaign farm -> campaign
 Global $campaign_farms[]
+; Character in the game, read when a campaign starts. '' before: the character chosen in the GUI is used
+Global $campaign_character = ''
+; File path of the campaign step being played, '' when none is
+Global $campaign_playing_file = ''
 ; Catalog rows of the recorded bots and of the campaigns: [category, bot, variant, farm]
 Global $recorded_bot_rows[0][4]
 
@@ -263,6 +272,66 @@ Func CampaignProfession($campaign)
 EndFunc
 
 
+;~ Section of the progress file for the current character and a campaign
+Func CampaignProgressSection($campaign)
+	Return ($campaign_character <> '' ? $campaign_character : $character_name) & ' | ' & $campaign
+EndFunc
+
+
+;~ Key of a recording in the progress file: its file name, without the characters that have a meaning in ini files
+Func CampaignProgressKey($filePath)
+	Return StringRegExpReplace(StringRegExpReplace($filePath, '^.*[\\/]', ''), '[=;\[\]]', '-')
+EndFunc
+
+
+;~ Progress of the current character in a campaign: lower case key -> value.
+;~ Keys: file names of the completed recordings, 'start' (index to resume from), 'profession' (class it was last played with)
+Func CampaignProgress($campaign)
+	Local $progress[]
+	Local $lines = IniReadSection($CAMPAIGN_PROGRESS_FILE, CampaignProgressSection($campaign))
+	If @error Or Not IsArray($lines) Then Return $progress
+	For $i = 1 To $lines[0][0]
+		$progress[StringLower($lines[$i][0])] = $lines[$i][1]
+	Next
+	Return $progress
+EndFunc
+
+
+;~ Number stored in the progress of a character, 0 when it is missing
+Func CampaignProgressNumber(ByRef $progress, $key)
+	If Not MapExists($progress, $key) Then Return 0
+	Return Number($progress[$key])
+EndFunc
+
+
+Func CampaignIsCompleted(ByRef $progress, $filePath)
+	Return MapExists($progress, StringLower(CampaignProgressKey($filePath)))
+EndFunc
+
+
+Func CampaignSetProgress($campaign, $key, $value)
+	If Not FileExists($CAMPAIGN_PROGRESS_FILE) Then
+		; Ini files only keep accented names when they are created as UTF-16
+		Local $file = FileOpen($CAMPAIGN_PROGRESS_FILE, BitOR($FO_OVERWRITE, $FO_CREATEPATH, $FO_UTF16_LE))
+		If $file <> -1 Then FileClose($file)
+	EndIf
+	If Not IniWrite($CAMPAIGN_PROGRESS_FILE, CampaignProgressSection($campaign), $key, $value) Then Warn('Could not write ' & $CAMPAIGN_PROGRESS_FILE)
+EndFunc
+
+
+;~ Forget the completed steps and the step to resume from of the current character
+Func CampaignClearProgress($campaign)
+	IniDelete($CAMPAIGN_PROGRESS_FILE, CampaignProgressSection($campaign))
+EndFunc
+
+
+;~ Remember the step being played ('' for none) and show it
+Func CampaignSetPlaying($filePath)
+	$campaign_playing_file = $filePath
+	If $gui_enabled Then RefreshCampaignPanel()
+EndFunc
+
+
 ;~ Campaign bot: plays the steps of the campaign, from the step to resume from to the step to stop after
 ;~ A complete chain pauses the bot instead of starting the campaign over
 Func CampaignFarm()
@@ -271,8 +340,10 @@ Func CampaignFarm()
 		Return $PAUSE
 	EndIf
 	Local $campaign = $campaign_farms[$farm_name]
+	; The character may have been changed in the game since it was chosen in the hub
+	$campaign_character = GetPlayerName(GetMyAgent())
 	Local $result = CampaignPlay($campaign)
-	If $gui_enabled Then RefreshCampaignPanel()
+	CampaignSetPlaying('')
 	If $result == $SUCCESS Then $runtime_status = 'WILL_PAUSE'
 	Return $result
 EndFunc
@@ -289,13 +360,15 @@ Func CampaignPlay($campaign)
 
 	Local $profession = CampaignProfession($campaign)
 	Local $faction = ActionRecordingFactionName(CampaignSetting($campaign, 'faction', ''))
-	Local $start = Number(CampaignSetting($campaign, 'start', '0'))
+	Local $progress = CampaignProgress($campaign)
+	Local $start = CampaignProgressNumber($progress, 'start')
 	Local $stop = Number(CampaignSetting($campaign, 'stop', '0'))
 	If $stop <> 0 And $stop < $start Then
 		Error('The step to stop after (' & $stop & ') comes before the step to resume from (' & $start & ')')
 		Return $PAUSE
 	EndIf
-	Notice('Campaign ' & $campaign & ' as ' & ActionRecordingProfessionName($profession) & ($faction == '' ? '' : ', ' & $faction & ' side') _
+	CampaignSetProgress($campaign, 'profession', $profession)
+	Notice('Campaign ' & $campaign & ' with ' & $campaign_character & ' as ' & ActionRecordingProfessionName($profession) & ($faction == '' ? '' : ', ' & $faction & ' side') _
 		& ', from step ' & ($start == 0 ? $steps[0][0] : $start) & ($stop == 0 ? ' to the end' : ' to step ' & $stop))
 
 	Local $row = 0
@@ -311,18 +384,20 @@ Func CampaignPlay($campaign)
 				Info('Step ' & $index & ': nothing to play for this character, skipped')
 			Else
 				Notice('Step ' & CampaignStepLabel($steps, $chosen) & ' (' & ActionRecordingCampaignSlot($steps[$chosen][1], $steps[$chosen][2]) & ')')
+				CampaignSetPlaying($steps[$chosen][4])
 				Local $result = ActionPlaybackPlayFile($steps[$chosen][4], False)
 				; The step to resume from stays on this one: starting again plays it again
 				If $result == $FAIL Then Error('Step ' & $index & ' failed: the campaign will resume from it')
 				If $result <> $SUCCESS Then Return $result
+				CampaignSetProgress($campaign, CampaignProgressKey($steps[$chosen][4]), @YEAR & '-' & @MON & '-' & @MDAY & ' ' & @HOUR & ':' & @MIN)
 			EndIf
-			CampaignSetSetting($campaign, 'start', $nextRow < $count ? $steps[$nextRow][0] : 0)
+			CampaignSetProgress($campaign, 'start', $nextRow < $count ? $steps[$nextRow][0] : 0)
 		EndIf
 		$row = $nextRow
 	WEnd
 
 	If $row >= $count Then
-		CampaignSetSetting($campaign, 'start', 0)
+		CampaignSetProgress($campaign, 'start', 0)
 		Notice('Campaign ' & $campaign & ' complete')
 	Else
 		Notice('Stopped after step ' & $stop & ': the campaign will resume from step ' & $steps[$row][0])

@@ -158,8 +158,11 @@ when a campaign is chosen on its Main tab:
 
 The steps are played in index order. At each index, the character plays the recording made for its class
 and faction, else the one for every class, and skips the step when there is none. The Main tab of a
-Campaign bot sets the class (the character's own by default), the faction, the step to resume from and
-the step to stop after.
+Campaign bot sets the class (the character's own by default), the faction and the step to stop after.
+Click a step in its list to resume from it.
+
+Progress is kept for each character: completed steps get a checkmark in the list of steps, an arrow marks the step
+being played (or the next one), and a bar shows how much of the campaign is done. **Clear checkmarks** starts over.
 
 ---
 

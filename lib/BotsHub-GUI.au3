@@ -34,6 +34,8 @@ Opt('GUICloseOnESC', False)
 #include <TreeViewConstants.au3>
 #include <GuiRichEdit.au3>
 #include <GuiTreeView.au3>
+#include <GuiListView.au3>
+#include <ListViewConstants.au3>
 #include <GuiComboBox.au3>
 #include <GuiEdit.au3>
 
@@ -220,8 +222,9 @@ Global $gui_panel_recorder, $gui_checkbox_recorder_killfoes, $gui_input_recorder
 Global $gui_panel_playback, $gui_combo_playback_file, $gui_button_playback_refresh, $gui_label_playback_details, _
 	$gui_checkbox_playback_killfoes, $gui_combo_playback_completion, $gui_button_playback_folder
 ; Campaign bots settings, shown on the main tab in place of the statistics
-Global $gui_panel_campaign, $gui_combo_campaign_class, $gui_combo_campaign_faction, $gui_combo_campaign_start, $gui_combo_campaign_stop, _
-	$gui_edit_campaign_steps, $gui_label_campaign_details, $gui_button_campaign_refresh, $gui_button_campaign_folder
+Global $gui_panel_campaign, $gui_combo_campaign_class, $gui_combo_campaign_faction, $gui_combo_campaign_stop, _
+	$gui_list_campaign_steps, $gui_label_campaign_details, $gui_button_campaign_refresh, $gui_button_campaign_folder, _
+	$gui_button_campaign_clear, $gui_dummy_campaignstep, $gui_label_campaign_status, $gui_label_campaign_bar_fill, $gui_label_campaign_bar_rest
 Global Const $GUI_CAMPAIGN_NONE = 'None'
 Global Const $GUI_CAMPAIGN_EVERY_CLASS = 'Every class'
 Global Const $GUI_CAMPAIGN_CHARACTER_CLASS = 'Character''s class'
@@ -614,26 +617,38 @@ Func CreateActionRecordingPanels()
 	$gui_combo_campaign_faction = ThemedCombo('', 168, 44, 150, 22, $CBS_DROPDOWNLIST)
 	ThemedTip($gui_combo_campaign_faction, 'Faction steps played (Kurzick or Luxon side in Factions). None: faction steps are skipped.')
 	GUICtrlSetData($gui_combo_campaign_faction, $factions, $GUI_CAMPAIGN_NONE)
-	$label = GUICtrlCreateLabel('Resume from step', 12, 76, 300, 16)
+	$label = GUICtrlCreateLabel('Stop after step', 12, 76, 300, 16)
 	GUICtrlSetColor($label, $THEME_TEXT_MUTED)
-	$gui_combo_campaign_start = ThemedCombo('', 12, 94, 306, 22, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
-	ThemedTip($gui_combo_campaign_start, 'First step played. It moves on after each step played: a stopped campaign goes on where it stopped,' & @CRLF _
-		& 'and goes back to the first step once the campaign is complete.')
-	$label = GUICtrlCreateLabel('Stop after step', 12, 124, 300, 16)
-	GUICtrlSetColor($label, $THEME_TEXT_MUTED)
-	$gui_combo_campaign_stop = ThemedCombo('', 12, 142, 306, 22, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
+	$gui_combo_campaign_stop = ThemedCombo('', 12, 94, 306, 22, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
 	ThemedTip($gui_combo_campaign_stop, 'Last step played before the bot pauses')
-	$label = GUICtrlCreateLabel('Steps (> : played by the chosen class and faction)', 12, 174, 306, 16)
+	$gui_label_campaign_status = GUICtrlCreateLabel('', 12, 126, 306, 16, $SS_NOPREFIX)
+	GUICtrlSetFont($gui_label_campaign_status, $THEME_FONT_SIZE, $FW_SEMIBOLD, $GUI_FONTNORMAL, $THEME_FONT)
+	; Completed part and remaining part side by side, like the run progress bar
+	$gui_label_campaign_bar_fill = ThemeLine(12, 146, 1, 4, $THEME_SUCCESS_TEXT)
+	$gui_label_campaign_bar_rest = ThemeLine(12, 146, 306, 4, $THEME_BG_FIELD)
+	$label = GUICtrlCreateLabel('Click a step to resume from it', 12, 156, 306, 16)
 	GUICtrlSetColor($label, $THEME_TEXT_MUTED)
-	$gui_edit_campaign_steps = ThemedEdit('', 12, 192, 306, 150, BitOR($ES_MULTILINE, $ES_READONLY, $WS_VSCROLL))
-	$gui_label_campaign_details = GUICtrlCreateLabel('', 12, 348, 306, 34)
+	$gui_list_campaign_steps = ThemedListView('|Step|Name|Class', 12, 174, 306, 168)
+	ThemedTip($gui_list_campaign_steps, 'Click a step to resume from it. The arrow is the step being played or the next one, kept for each character.' & @CRLF _
+		& 'It moves on after each step played, and goes back to the first step once the campaign is complete.')
+	_GUICtrlListView_SetColumnWidth($gui_list_campaign_steps, 0, 24)
+	_GUICtrlListView_SetColumnWidth($gui_list_campaign_steps, 1, 38)
+	_GUICtrlListView_SetColumnWidth($gui_list_campaign_steps, 2, 170)
+	_GUICtrlListView_SetColumnWidth($gui_list_campaign_steps, 3, 54)
+	$gui_label_campaign_details = GUICtrlCreateLabel('', 12, 348, 306, 34, $SS_NOPREFIX)
 	GUICtrlSetColor($gui_label_campaign_details, $THEME_TEXT_MUTED)
-	$gui_button_campaign_refresh = FlatButton('Reload steps', 12, 388, 150, 24)
+	$gui_button_campaign_refresh = FlatButton('Reload steps', 12, 388, 98, 24)
 	ThemedTip($gui_button_campaign_refresh, 'Read the recordings of the src folders again, after moving files there')
-	$gui_button_campaign_folder = FlatButton('Open campaign folder', 168, 388, 150, 24)
+	$gui_button_campaign_folder = FlatButton('Open folder', 116, 388, 98, 24)
+	ThemedTip($gui_button_campaign_folder, 'Open src/campaign, the folder of the campaign steps')
+	$gui_button_campaign_clear = FlatButton('Clear checkmarks', 220, 388, 98, 24)
+	ThemedTip($gui_button_campaign_clear, 'Forget the steps completed by this character in this campaign, and resume from the first step')
+	; List clicks arrive inside a Windows message handler: the work is done afterwards, through this dummy
+	$gui_dummy_campaignstep = GUICtrlCreateDummy()
+	GUICtrlSetOnEvent($gui_dummy_campaignstep, 'GuiCampaignStepHandler')
+	GUICtrlSetOnEvent($gui_button_campaign_clear, 'GuiCampaignHandler')
 	GUICtrlSetOnEvent($gui_combo_campaign_class, 'GuiCampaignHandler')
 	GUICtrlSetOnEvent($gui_combo_campaign_faction, 'GuiCampaignHandler')
-	GUICtrlSetOnEvent($gui_combo_campaign_start, 'GuiCampaignHandler')
 	GUICtrlSetOnEvent($gui_combo_campaign_stop, 'GuiCampaignHandler')
 	GUICtrlSetOnEvent($gui_button_campaign_refresh, 'GuiCampaignHandler')
 	GUICtrlSetOnEvent($gui_button_campaign_folder, 'GuiCampaignHandler')
@@ -859,13 +874,32 @@ Func SelectedCampaign()
 EndFunc
 
 
-;~ Settings and steps of the selected campaign
+;~ Settings and steps of the selected campaign, with the progress of the current character
 Func RefreshCampaignPanel()
+	; A click can interrupt a refresh made by the running bot: the interrupted refresh is then done again, instead of mixing both lists
+	Local Static $refreshing = False, $again = False
+	If $refreshing Then
+		$again = True
+		Return
+	EndIf
+	$refreshing = True
+	Do
+		$again = False
+		FillCampaignPanel()
+	Until Not $again
+	$refreshing = False
+EndFunc
+
+
+Func FillCampaignPanel()
 	Local $campaign = SelectedCampaign()
 	If $campaign == '' Then Return
+	Local $progress = CampaignProgress($campaign)
 	Local $class = CampaignSetting($campaign, 'class', $CAMPAIGN_CLASS_AUTO)
 	Local $profession = $class == $CAMPAIGN_CLASS_AUTO ? 0 : ActionRecordingProfessionID($class)
 	GUICtrlSetData($gui_combo_campaign_class, $profession > 0 ? ActionRecordingProfessionName($profession) : $GUI_CAMPAIGN_CHARACTER_CLASS)
+	; The character's class is only known once it has started the campaign
+	If $profession <= 0 Then $profession = CampaignProgressNumber($progress, 'profession')
 	Local $faction = ActionRecordingFactionName(CampaignSetting($campaign, 'faction', ''))
 	GUICtrlSetData($gui_combo_campaign_faction, $faction == '' ? $GUI_CAMPAIGN_NONE : $faction)
 
@@ -873,40 +907,104 @@ Func RefreshCampaignPanel()
 	Local $skipped = @extended
 	Local $steps[0][5]
 	If MapExists($campaigns, $campaign) Then $steps = $campaigns[$campaign]
-	Local $start = Number(CampaignSetting($campaign, 'start', '0'))
+	Local $start = CampaignProgressNumber($progress, 'start')
 	Local $stop = Number(CampaignSetting($campaign, 'stop', '0'))
-	Local $startList = '', $startLabel = ''
 	Local $stopList = '|' & $GUI_CAMPAIGN_LAST_STEP, $stopLabel = $GUI_CAMPAIGN_LAST_STEP
-	Local $lines = '', $stepCount = 0, $playedCount = 0
+	Local $stepCount = 0, $playedCount = 0, $doneCount = 0
+	; Step being played, or the next one: its place among the steps of the character, its label and its row in the list
+	Local $playing = $campaign_playing_file <> ''
+	Local $currentStep = 0, $currentLabel = '', $currentItem = -1
+
+	Local $previousWindow = GUISwitch($gui_panel_campaign)
+	_GUICtrlListView_BeginUpdate($gui_list_campaign_steps)
+	_GUICtrlListView_DeleteAllItems($gui_list_campaign_steps)
 	Local $row = 0
 	While $row < UBound($steps)
 		Local $lastRow = CampaignStepLastRow($steps, $row)
 		Local $label = CampaignStepLabel($steps, $row)
 		$stepCount += 1
-		$startList &= '|' & $label
 		$stopList &= '|' & $label
-		If $startLabel == '' And $steps[$row][0] >= $start Then $startLabel = $label
 		If $steps[$row][0] == $stop Then $stopLabel = $label
-		; The character's class is only known when the campaign starts
+
 		Local $chosen = $profession > 0 ? CampaignStepRecording($steps, $row, $lastRow, $profession, $faction) : -1
-		If $chosen <> -1 Then $playedCount += 1
+		; Steps without a recording for the character are not counted, when its class is known
+		Local $counted = $chosen <> -1 Or $profession <= 0
+		If $counted Then $playedCount += 1
+		Local $stepDone = False
 		For $stepRow = $row To $lastRow
-			$lines &= ($stepRow == $chosen ? '> ' : '   ') & StringFormat('%04d', $steps[$stepRow][0]) & '  ' _
-				& ActionRecordingCampaignSlot($steps[$stepRow][1], $steps[$stepRow][2]) & '  ' & $steps[$stepRow][3] & @CRLF
+			Local $done = CampaignIsCompleted($progress, $steps[$stepRow][4])
+			If $done Then $stepDone = True
+			Local $current = False
+			If $playing Then
+				$current = $steps[$stepRow][4] = $campaign_playing_file
+			ElseIf $currentStep == 0 And $counted And $steps[$row][0] >= $start Then
+				$current = $stepRow == ($chosen <> -1 ? $chosen : $row)
+			EndIf
+			If $current Then
+				$currentStep = $playedCount
+				$currentLabel = $steps[$stepRow][3]
+				$currentItem = $stepRow
+			EndIf
+			; Checkmark, or arrow on the current step
+			Local $mark = $current ? ChrW(0x25BA) : ($done ? ChrW(0x2713) : '')
+			Local $item = GUICtrlCreateListViewItem($mark & '|' & StringFormat('%04d', $steps[$stepRow][0]) & '|' _
+				& (($current And $done) ? ChrW(0x2713) & ' ' : '') & $steps[$stepRow][3] & '|' _
+				& ActionRecordingCampaignSlot($steps[$stepRow][1], $steps[$stepRow][2]), $gui_list_campaign_steps)
+			Local $color = $THEME_TEXT
+			GUICtrlSetBkColor($item, $current ? $THEME_ACCENT_BG : $THEME_BG_FIELD)
+			If $current Then
+				$color = $THEME_ACCENT_TEXT
+			ElseIf $done Then
+				$color = $THEME_SUCCESS_TEXT
+			ElseIf $profession > 0 And $stepRow <> $chosen Then
+				$color = $THEME_TEXT_MUTED
+			EndIf
+			GUICtrlSetColor($item, $color)
 		Next
+		If $counted And $stepDone Then $doneCount += 1
 		$row = $lastRow + 1
 	WEnd
-	If $startLabel == '' And $stepCount > 0 Then $startLabel = CampaignStepLabel($steps, 0)
-	If $stepCount == 0 Then $lines = 'No steps yet.' & @CRLF & 'Record them with Action Recorder, choosing ' & $campaign _
-		& ' as campaign, then move the files to src/campaign and press Reload.'
-	GUICtrlSetData($gui_combo_campaign_start, $startList == '' ? '|' : $startList, $startLabel)
-	GUICtrlSetData($gui_combo_campaign_stop, $stopList, $stopLabel)
-	GUICtrlSetData($gui_edit_campaign_steps, $lines)
+	; Every step done and nothing left to resume: no arrow, a new start plays the campaign from the first step again
+	Local $complete = Not $playing And $start == 0 And $playedCount > 0 And $doneCount == $playedCount
+	If $complete Then
+		Local $firstItem = _GUICtrlListView_GetItemParam($gui_list_campaign_steps, $currentItem)
+		GUICtrlSetData($firstItem, ChrW(0x2713) & '||' & $currentLabel)
+		GUICtrlSetColor($firstItem, $THEME_SUCCESS_TEXT)
+		GUICtrlSetBkColor($firstItem, $THEME_BG_FIELD)
+	EndIf
+	If $currentItem <> -1 Then _GUICtrlListView_EnsureVisible($gui_list_campaign_steps, $currentItem)
+	_GUICtrlListView_EndUpdate($gui_list_campaign_steps)
+	GUISwitch($previousWindow)
 
-	Local $details = $stepCount & ' step(s), ' & UBound($steps) & ' recording(s)'
-	If $profession > 0 Then $details &= ', ' & $playedCount & ' step(s) for this class'
-	If $skipped > 0 Then $details &= @CRLF & $skipped & ' file(s) of src/campaign left out: their name does not start with <index>_<campaign>_'
+	GUICtrlSetData($gui_combo_campaign_stop, $stopList, $stopLabel)
+
+	Local $status = 'No steps yet'
+	If $complete Then
+		$status = 'Campaign complete'
+	ElseIf $currentStep > 0 Then
+		$status = ($playing ? 'Playing step ' : 'Next: step ') & $currentStep & ' of ' & $playedCount & ' ' & ChrW(0x00B7) & ' ' & $currentLabel
+	ElseIf $stepCount > 0 Then
+		$status = 'No step left for this character'
+	EndIf
+	GUICtrlSetData($gui_label_campaign_status, $status)
+	ThemeSetTextColor($gui_label_campaign_status, $complete ? $THEME_SUCCESS_TEXT : ($playing ? $THEME_ACCENT_TEXT : $THEME_TEXT))
+	SetCampaignProgressBar($playedCount > 0 ? $doneCount / $playedCount : 0)
+
+	Local $character = $campaign_character <> '' ? $campaign_character : $character_name
+	Local $details = ($character == '' ? 'No character' : $character) & ': ' & $doneCount & ' of ' & $playedCount & ' step(s) completed'
+	If $stepCount == 0 Then $details = 'Record steps with Action Recorder, choosing ' & $campaign & ' as campaign, then move the files to src/campaign and press Reload.'
+	If $skipped > 0 Then $details &= @CRLF & $skipped & ' file(s) left out: not named <index>_<campaign>_...'
 	GUICtrlSetData($gui_label_campaign_details, $details)
+EndFunc
+
+
+;~ Fill the campaign progress bar, from 0 to 1
+Func SetCampaignProgressBar($ratio)
+	Local $filled = Round(306 * $ratio)
+	GUICtrlSetState($gui_label_campaign_bar_fill, $filled > 0 ? $GUI_SHOW : $GUI_HIDE)
+	GUICtrlSetState($gui_label_campaign_bar_rest, $filled < 306 ? $GUI_SHOW : $GUI_HIDE)
+	If $filled > 0 Then GUICtrlSetPos($gui_label_campaign_bar_fill, 12, 146, $filled, 4)
+	If $filled < 306 Then GUICtrlSetPos($gui_label_campaign_bar_rest, 12 + $filled, 146, 306 - $filled, 4)
 EndFunc
 
 
@@ -914,6 +1012,22 @@ EndFunc
 Func CampaignLabelIndex($label)
 	If Not StringRegExp($label, '^\d+') Then Return 0
 	Return Number(StringRegExpReplace($label, '^(\d+).*$', '$1'))
+EndFunc
+
+
+;~ Click on a step of the list: the campaign resumes from it
+Func GuiCampaignStepHandler()
+	Local $campaign = SelectedCampaign()
+	; Second column of the clicked row: the index of the step
+	Local $index = CampaignLabelIndex(_GUICtrlListView_GetItemText($gui_list_campaign_steps, GUICtrlRead($gui_dummy_campaignstep), 1))
+	If $campaign == '' Or $index == 0 Then Return
+	If $runtime_status == 'RUNNING' Or $runtime_status == 'WILL_PAUSE' Then
+		Warn('Pause the bot before choosing the step to resume from')
+	Else
+		CampaignSetProgress($campaign, 'start', $index)
+	EndIf
+	; Filled again in both cases, which takes the selection away: only the arrow shows the step
+	RefreshCampaignPanel()
 EndFunc
 
 
@@ -931,9 +1045,6 @@ Func GuiCampaignHandler()
 			Local $faction = GUICtrlRead($gui_combo_campaign_faction)
 			CampaignSetSetting($campaign, 'faction', $faction == $GUI_CAMPAIGN_NONE ? '' : $faction)
 			RefreshCampaignPanel()
-		Case $gui_combo_campaign_start
-			If $campaign == '' Then Return
-			CampaignSetSetting($campaign, 'start', CampaignLabelIndex(GUICtrlRead($gui_combo_campaign_start)))
 		Case $gui_combo_campaign_stop
 			If $campaign == '' Then Return
 			CampaignSetSetting($campaign, 'stop', CampaignLabelIndex(GUICtrlRead($gui_combo_campaign_stop)))
@@ -942,6 +1053,17 @@ Func GuiCampaignHandler()
 		Case $gui_button_campaign_folder
 			DirCreate($CAMPAIGN_FOLDER)
 			ShellExecute($CAMPAIGN_FOLDER)
+		Case $gui_button_campaign_clear
+			If $campaign == '' Then Return
+			If $runtime_status == 'RUNNING' Or $runtime_status == 'WILL_PAUSE' Then
+				Warn('Pause the bot before clearing the checkmarks')
+				Return
+			EndIf
+			Local $answer = MsgBox(BitOR($MB_YESNO, $MB_ICONQUESTION), 'Clear checkmarks', _
+				'Forget the ' & $campaign & ' steps completed by ' & ($campaign_character <> '' ? $campaign_character : $character_name) & '?', 0, $gui_botshub)
+			If $answer <> $IDYES Then Return
+			CampaignClearProgress($campaign)
+			RefreshCampaignPanel()
 	EndSwitch
 EndFunc
 
@@ -1216,6 +1338,16 @@ Func WM_NOTIFY_Handler($windowHandle, $messageCode, $unusedParam, $paramNotifySt
 		Return $GUI_RUNDEFMSG
 	EndIf
 
+	If $sourceHandle = GUICtrlGetHandle($gui_list_campaign_steps) Then
+		If $notificationCode = $NM_CLICK Then
+			Local $click = DllStructCreate($tagNMITEMACTIVATE, $paramNotifyStruct)
+			Local $clickedRow = DllStructGetData($click, 'Index')
+			; -1 for a click below the last step
+			If $clickedRow >= 0 Then GUICtrlSendToDummy($gui_dummy_campaignstep, $clickedRow)
+		EndIf
+		Return $GUI_RUNDEFMSG
+	EndIf
+
 	If $sourceHandle = GUICtrlGetHandle($gui_treeview_lootoptions) Then
 		Switch $notificationCode
 			Case $NM_CLICK
@@ -1295,6 +1427,8 @@ Func GuiMainButtonHandler()
 	Switch @GUI_CtrlId
 		Case $gui_combo_characterchoice
 			$character_name = GUICtrlRead($gui_combo_characterchoice)
+			$campaign_character = ''
+			RefreshCampaignPanel()
 		Case $GUI_EVENT_CLOSE
 			; restore rendering in case it was disabled
 			EnableRendering()
@@ -2038,6 +2172,8 @@ Func RefreshCharactersComboBox()
 		GUICtrlSetData($gui_combo_characterchoice, $comboList, $game_clients[1][3])
 		$character_name = $game_clients[1][3]
 	EndIf
+	$campaign_character = ''
+	RefreshCampaignPanel()
 EndFunc
 
 

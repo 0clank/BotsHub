@@ -15,3 +15,6 @@ Several files can share an index: each character plays the one made for its clas
 and skips the step when there is none.
 
 Each step is played exactly as it was recorded: the Action Playback settings are not used.
+
+Progress is kept for each character in `conf/campaign_progress.ini`: the steps it completed (shown with a checkmark, by file name)
+and the step to resume from. Renaming a step file loses its checkmark. **Clear checkmarks** forgets the character's progress in the campaign.

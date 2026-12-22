@@ -30,6 +30,8 @@
 #include <FontConstants.au3>
 #include <Math.au3>
 #include <GuiComboBox.au3>
+#include <GuiListView.au3>
+#include <ListViewConstants.au3>
 #include <WinAPIGdi.au3>
 #include <WinAPISysWin.au3>
 #include <WinAPITheme.au3>
@@ -259,6 +261,18 @@ Func ThemedTreeView($x, $y, $width, $height, $style = -1, $exStyle = -1, $backgr
 	GUICtrlSetColor($tree, $THEME_TEXT)
 	ThemeDarkControl($tree)
 	Return $tree
+EndFunc
+
+
+;~ List with columns, without header
+Func ThemedListView($columns, $x, $y, $width, $height)
+	Local $list = GUICtrlCreateListView($columns, $x, $y, $width, $height, _
+		BitOR($LVS_REPORT, $LVS_SINGLESEL, $LVS_NOCOLUMNHEADER, $LVS_NOSORTHEADER), 0)
+	_GUICtrlListView_SetExtendedListViewStyle($list, $LVS_EX_FULLROWSELECT)
+	GUICtrlSetBkColor($list, $THEME_BG_FIELD)
+	GUICtrlSetColor($list, $THEME_TEXT)
+	ThemeDarkControl($list)
+	Return $list
 EndFunc
 
 
