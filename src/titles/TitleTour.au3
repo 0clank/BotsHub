@@ -30,6 +30,7 @@
 #RequireAdmin
 #NoTrayIcon
 
+#include <Array.au3>
 #include <File.au3>
 #include '../../lib/GWA2.au3'
 #include '../../lib/GWA2_ID.au3'
@@ -37,6 +38,7 @@
 #include '../../lib/Utils.au3'
 #include '../../lib/Utils-Agents.au3'
 #include '../../lib/Utils-Storage.au3'
+#include '../../lib/Utils-Party.au3'
 #include '../../lib/Utils-Pathing.au3'
 #include '../../lib/Utils-Completion.au3'
 #include '../auto/AutoSweep.au3'
@@ -54,7 +56,8 @@ Global Const $VANQUISHER_INFORMATIONS = 'Works on the Vanquisher titles: vanquis
 	& '- Only outposts you have unlocked are used. Areas it finds no way to are listed at the end.' & @CRLF _
 	& '- An area that failed twice is written to conf/title_skipped.ini and always skipped. Remove its line there to try it again.' & @CRLF _
 	& '- Needs hard mode, and a team with builds that can be played from skill 1 to 8.' & @CRLF _
-	& '- Heroes kicked by a small outpost are added again from the Team tab.'
+	& '- Outposts have places for 4, 6 or 8. Make a team for each in the Team tab and tick automatic team setup: the bot' & @CRLF _
+	& '  uses the one that fits. Without it, heroes kicked by a small outpost are added again in the next one.'
 Global Const $CARTOGRAPHER_INFORMATIONS = 'Works on the Cartographer titles: goes to the maps that are not fully uncovered on the world map.' & @CRLF _
 	& '- What is uncovered is read from the game, so only the parts left to uncover are walked to.' & @CRLF _
 	& '- Cartographer: towns and explorable areas are explored, in normal mode. Foes are only fought when they come close.' & @CRLF _
@@ -63,6 +66,8 @@ Global Const $CARTOGRAPHER_INFORMATIONS = 'Works on the Cartographer titles: goe
 	& '  (conf/title_routes.ini), so it wanders less and less.' & @CRLF _
 	& '- Only outposts you have unlocked are used. Maps it finds no way to are listed at the end.' & @CRLF _
 	& '- A map that failed twice is written to conf/title_skipped.ini and always skipped. Remove its line there to try it again.' & @CRLF _
+	& '- Outposts have places for 4, 6 or 8. Make a team for each in the Team tab and tick automatic team setup: the bot' & @CRLF _
+	& '  uses the one that fits.' & @CRLF _
 	& '- Missions need a recording: record one with Action Recorder, starting in its outpost, and move the file to' & @CRLF _
 	& '  src/titles/missions as <map ID>_<name>.json. The missions left to uncover are listed with their map ID.'
 Global Const $TITLE_TOUR_DURATION = 4 * 60 * 60 * 1000
@@ -177,7 +182,8 @@ Global $title_tour_closed_outposts[]
 Global $title_tour_closed_exits[]
 ; True when the map the player is in cannot be gone on from (failed, or wrong mode): travel first
 Global $title_tour_must_travel = False
-Global $title_tour_heroes = 0
+; Names of the heroes in the party at the start
+Global $title_tour_heroes[0]
 ; Read once per plan
 Global $title_tour_vanquished_bits = Null
 Global $title_tour_unlocked_bits = Null
@@ -207,7 +213,11 @@ Func TitleTourFarm()
 	$title_tour_closed_outposts = $none
 	$title_tour_closed_exits = $none
 	$title_tour_must_travel = False
-	$title_tour_heroes = GetHeroCount()
+	Local $heroes[GetHeroCount()]
+	For $i = 0 To UBound($heroes) - 1
+		$heroes[$i] = PartyHeroName(PartyHeroCatalogID($i + 1))
+	Next
+	$title_tour_heroes = $heroes
 	TitleTourReadMaps()
 	TitleTourLoadRoutes()
 	TitleTourLoadSkipped()
@@ -365,20 +375,30 @@ Func TitleTourPrepareTown()
 			Return False
 		EndIf
 	EndIf
-	; Small outposts kick heroes: they are added again in the next one
-	Local $places = DllStructGetData(GetAreaInfoByID(GetMapID()), 'max_party_size') - 1
-	Local $wanted = _Min($title_tour_heroes, $places)
-	If GetHeroCount() < $wanted Then
-		Info('Adding the heroes again: ' & GetHeroCount() & ' of ' & $wanted & ' in the party')
-		SetupTeamUsingGlobalSettings()
-		RandomSleep(1000)
-		If GetHeroCount() < $wanted Then
-			Warn('Only ' & GetHeroCount() & ' hero(es) could be added, check the Team tab')
-			; Not tried again at every outpost
-			If $places >= $title_tour_heroes Then $title_tour_heroes = GetHeroCount()
-		EndIf
+	If IsTeamAutoSetup() Then
+		EnsureTeamForCurrentMap()
+	Else
+		TitleTourAddHeroesAgain()
 	EndIf
 	Return True
+EndFunc
+
+
+;~ Without automatic team setup: small outposts kick heroes, those the bot started with are added again in the next one
+Func TitleTourAddHeroesAgain()
+	Local $wanted = _Min(UBound($title_tour_heroes), MapPartySize() - 1)
+	If GetHeroCount() >= $wanted Then Return
+	Info('Adding the heroes again: ' & GetHeroCount() & ' of ' & $wanted & ' in the party')
+	Local $joined[0]
+	For $i = 0 To UBound($title_tour_heroes) - 1
+		If GetHeroCount() < $wanted And AddHeroAndWait($title_tour_heroes[$i]) == 0 Then
+			; Not tried again at every outpost
+			Warn($title_tour_heroes[$i] & ' could not be added')
+			ContinueLoop
+		EndIf
+		_ArrayAdd($joined, $title_tour_heroes[$i])
+	Next
+	$title_tour_heroes = $joined
 EndFunc
 
 

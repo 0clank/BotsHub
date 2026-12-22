@@ -233,6 +233,7 @@ Func BotsHubMain()
 
 	; GUI free steps
 	FillFarmMap()
+	LoadPartyTeams()
 	LoadDefaultRunConfiguration()
 	LoadDefaultLootConfiguration()
 
@@ -370,7 +371,6 @@ Func RunFarmLoop()
 		EndIf
 
 		; Global farm setup
-		If $farm[1] <> 'DumpPartyBuilds' Then CaptureCurrentTeamToSettings()
 		If Not $global_farm_setup Then GeneralFarmSetup()
 	EndIf
 
@@ -532,30 +532,7 @@ Func ReadConfigFromJson($jsonString, $includeMainSelection = True)
 	$run_options_cache['run.buy_faction_scrolls'] = _JSON_Get($jsonObject, 'run.buy_faction_scrolls')
 
 	$run_options_cache['team.automatic_team_setup'] = _JSON_Get($jsonObject, 'team.automatic_team_setup')
-	$run_options_cache['team.hero_1'] = _JSON_Get($jsonObject, 'team.hero_1')
-	$run_options_cache['team.hero_2'] = _JSON_Get($jsonObject, 'team.hero_2')
-	$run_options_cache['team.hero_3'] = _JSON_Get($jsonObject, 'team.hero_3')
-	$run_options_cache['team.hero_4'] = _JSON_Get($jsonObject, 'team.hero_4')
-	$run_options_cache['team.hero_5'] = _JSON_Get($jsonObject, 'team.hero_5')
-	$run_options_cache['team.hero_6'] = _JSON_Get($jsonObject, 'team.hero_6')
-	$run_options_cache['team.hero_7'] = _JSON_Get($jsonObject, 'team.hero_7')
-	$run_options_cache['team.load_all_builds'] = _JSON_Get($jsonObject, 'team.load_all_builds')
-	$run_options_cache['team.load_player_build'] = _JSON_Get($jsonObject, 'team.load_player_build')
-	$run_options_cache['team.load_hero_1_build'] = _JSON_Get($jsonObject, 'team.load_hero_1_build')
-	$run_options_cache['team.load_hero_2_build'] = _JSON_Get($jsonObject, 'team.load_hero_2_build')
-	$run_options_cache['team.load_hero_3_build'] = _JSON_Get($jsonObject, 'team.load_hero_3_build')
-	$run_options_cache['team.load_hero_4_build'] = _JSON_Get($jsonObject, 'team.load_hero_4_build')
-	$run_options_cache['team.load_hero_5_build'] = _JSON_Get($jsonObject, 'team.load_hero_5_build')
-	$run_options_cache['team.load_hero_6_build'] = _JSON_Get($jsonObject, 'team.load_hero_6_build')
-	$run_options_cache['team.load_hero_7_build'] = _JSON_Get($jsonObject, 'team.load_hero_7_build')
-	$run_options_cache['team.player_build'] = _JSON_Get($jsonObject, 'team.player_build')
-	$run_options_cache['team.hero_1_build'] = _JSON_Get($jsonObject, 'team.hero_1_build')
-	$run_options_cache['team.hero_2_build'] = _JSON_Get($jsonObject, 'team.hero_2_build')
-	$run_options_cache['team.hero_3_build'] = _JSON_Get($jsonObject, 'team.hero_3_build')
-	$run_options_cache['team.hero_4_build'] = _JSON_Get($jsonObject, 'team.hero_4_build')
-	$run_options_cache['team.hero_5_build'] = _JSON_Get($jsonObject, 'team.hero_5_build')
-	$run_options_cache['team.hero_6_build'] = _JSON_Get($jsonObject, 'team.hero_6_build')
-	$run_options_cache['team.hero_7_build'] = _JSON_Get($jsonObject, 'team.hero_7_build')
+	AdoptTeamOfOldConfiguration($jsonObject)
 EndFunc
 
 
@@ -588,30 +565,6 @@ Func WriteConfigToJson()
 	_JSON_addChangeDelete($jsonObject, 'run.disable_rendering', Not $rendering_enabled)
 
 	_JSON_addChangeDelete($jsonObject, 'team.automatic_team_setup', $run_options_cache['team.automatic_team_setup'])
-	_JSON_addChangeDelete($jsonObject, 'team.hero_1', $run_options_cache['team.hero_1'])
-	_JSON_addChangeDelete($jsonObject, 'team.hero_2', $run_options_cache['team.hero_2'])
-	_JSON_addChangeDelete($jsonObject, 'team.hero_3', $run_options_cache['team.hero_3'])
-	_JSON_addChangeDelete($jsonObject, 'team.hero_4', $run_options_cache['team.hero_4'])
-	_JSON_addChangeDelete($jsonObject, 'team.hero_5', $run_options_cache['team.hero_5'])
-	_JSON_addChangeDelete($jsonObject, 'team.hero_6', $run_options_cache['team.hero_6'])
-	_JSON_addChangeDelete($jsonObject, 'team.hero_7', $run_options_cache['team.hero_7'])
-	_JSON_addChangeDelete($jsonObject, 'team.load_all_builds', $run_options_cache['team.load_all_builds'])
-	_JSON_addChangeDelete($jsonObject, 'team.load_player_build', $run_options_cache['team.load_player_build'])
-	_JSON_addChangeDelete($jsonObject, 'team.load_hero_1_build', $run_options_cache['team.load_hero_1_build'])
-	_JSON_addChangeDelete($jsonObject, 'team.load_hero_2_build', $run_options_cache['team.load_hero_2_build'])
-	_JSON_addChangeDelete($jsonObject, 'team.load_hero_3_build', $run_options_cache['team.load_hero_3_build'])
-	_JSON_addChangeDelete($jsonObject, 'team.load_hero_4_build', $run_options_cache['team.load_hero_4_build'])
-	_JSON_addChangeDelete($jsonObject, 'team.load_hero_5_build', $run_options_cache['team.load_hero_5_build'])
-	_JSON_addChangeDelete($jsonObject, 'team.load_hero_6_build', $run_options_cache['team.load_hero_6_build'])
-	_JSON_addChangeDelete($jsonObject, 'team.load_hero_7_build', $run_options_cache['team.load_hero_7_build'])
-	_JSON_addChangeDelete($jsonObject, 'team.player_build', $run_options_cache['team.player_build'])
-	_JSON_addChangeDelete($jsonObject, 'team.hero_1_build', $run_options_cache['team.hero_1_build'])
-	_JSON_addChangeDelete($jsonObject, 'team.hero_2_build', $run_options_cache['team.hero_2_build'])
-	_JSON_addChangeDelete($jsonObject, 'team.hero_3_build', $run_options_cache['team.hero_3_build'])
-	_JSON_addChangeDelete($jsonObject, 'team.hero_4_build', $run_options_cache['team.hero_4_build'])
-	_JSON_addChangeDelete($jsonObject, 'team.hero_5_build', $run_options_cache['team.hero_5_build'])
-	_JSON_addChangeDelete($jsonObject, 'team.hero_6_build', $run_options_cache['team.hero_6_build'])
-	_JSON_addChangeDelete($jsonObject, 'team.hero_7_build', $run_options_cache['team.hero_7_build'])
 
 	Return _JSON_Generate($jsonObject)
 EndFunc
@@ -840,11 +793,13 @@ Func GeneralFarmSetup()
 		ChangeWeaponSet($weaponSlot)
 		Sleep(500)
 	EndIf
-	If $run_options_cache['team.automatic_team_setup'] Then
+	If IsTeamAutoSetup() Then
 		; Need to be in an outpost to change team and builds
 		If GetMapType() <> $ID_OUTPOST Then TravelToOutpost($ID_EYE_OF_THE_NORTH)
-		SetupPlayerUsingGlobalSettings()
-		SetupTeamUsingGlobalSettings()
+		Local $none[]
+		$team_incomplete = $none
+		$team_in_place_size = 0
+		EnsureTeamForCurrentMap()
 	EndIf
 	If $character_name <> '' Then
 		If $run_options_cache['run.go_offline'] Or Int(@HOUR) >= 22 Or Int(@HOUR) < 12 Then
@@ -874,20 +829,6 @@ Func IsTeamAutoSetup()
 EndFunc
 
 
-;~ Setup player build from global settings (from GUI or JSON)
-Func SetupPlayerUsingGlobalSettings()
-	If $run_options_cache['team.load_player_build'] Then
-		If HeroHasTemplate(0, $run_options_cache['team.player_build']) Then
-			Info('Player: template already loaded, skipping')
-		Else
-			Info('Loading player build from GUI')
-			LoadSkillTemplate($run_options_cache['team.player_build'])
-			RandomSleep(500)
-		EndIf
-	EndIf
-EndFunc
-
-
 ;~ Auto-detect player build and wire up specialized combat/maintenance routines
 Func SetupPlayerBuildOverrides()
 	If GetHeroProfession(0) <> $ID_PARAGON Then Return
@@ -895,29 +836,6 @@ Func SetupPlayerBuildOverrides()
 		If GetSkillbarSkillID($i) == $ID_HEROIC_REFRAIN Then
 			SetupHRAdrenalineBuild()
 			Return
-		EndIf
-	Next
-EndFunc
-
-
-;~ Setup team build from global settings (from GUI or JSON)
-Func SetupTeamUsingGlobalSettings($teamSize = $ID_TEAM_SIZE_LARGE)
-	Info('Setting up team according to GUI settings')
-	LeaveParty()
-	; Could use Eval(), it is shorter but also kind of dirty
-	For $i = 1 To $ID_TEAM_SIZE_LARGE - 1
-		Local $hero = $run_options_cache['team.hero_' & $i]
-		If $hero <> '' Then
-			AddHero($HERO_IDS_FROM_NAMES[$hero])
-			If $run_options_cache['team.load_hero_' & $i & '_build'] Then
-				RandomSleep(500)
-				If HeroHasTemplate($i, $run_options_cache['team.hero_' & $i & '_build']) Then
-					Info('Hero ' & $i & ' (' & $hero & '): template already loaded, skipping')
-				Else
-					Info('Loading hero ' & $i & ' build from GUI')
-					LoadSkillTemplate($run_options_cache['team.hero_' & $i & '_build'], $i)
-				EndIf
-			EndIf
 		EndIf
 	Next
 EndFunc

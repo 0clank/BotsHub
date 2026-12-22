@@ -176,8 +176,17 @@ EndFunc
 
 
 Func TravelToOutpost($outpostID, $district = 'Random')
-	Local $outpostName = $MAP_NAMES_FROM_IDS[$outpostID]
 	If GetMapID() == $outpostID Then Return $SUCCESS
+	Local $result = TravelToOutpostWithRetries($outpostID, $district)
+	; Outposts have places for 4, 6 or 8: the team made for that size comes in
+	If $result == $SUCCESS Then UpdateTeamAfterTravel()
+	Return $result
+EndFunc
+
+
+;~ Travel itself, tried again in random districts
+Func TravelToOutpostWithRetries($outpostID, $district = 'Random')
+	Local $outpostName = $MAP_NAMES_FROM_IDS[$outpostID]
 	Info('Travelling to ' & $outpostName & ' (Outpost)')
 
 	CancelAction()

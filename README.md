@@ -200,7 +200,8 @@ Advanced customization requires manual file edits ✏️
 <summary><strong>Q: Heroes are not added or skill bars are not set.</strong></summary>
 
 Not all farms auto-configure heroes.  
-Some require manual setup in the **Team** tab or in-game 🛡️
+Make a team for 4, 6 and 8-man parties in the **Team** tab, by hand or with **Import current party**, and tick automatic setup for the bot:
+it uses the team made for the party size of the outpost it is in. The teams are shared by all bots (`conf/teams.json`) 🛡️
 </details>
 
 <details>

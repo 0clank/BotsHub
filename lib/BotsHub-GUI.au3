@@ -46,6 +46,7 @@ Opt('GUICloseOnESC', False)
 #include '../lib/GWA2_ID_Items.au3'
 #include '../lib/Utils.au3'
 #include '../lib/Utils-Console.au3'
+#include '../lib/Utils-Party.au3'
 #include '../lib/Utils-Items_Modstructs.au3'
 #include '../lib/Utils-Storage.au3'
 
@@ -190,13 +191,11 @@ Global $gui_group_runoptions, _
 Global $gui_group_itemoptions, $gui_checkbox_sortitems, $gui_checkbox_collectdata, $gui_checkbox_salvageintocomponents, $gui_checkbox_farmmaterialsmidrun, _
 		$gui_label_salvagekits, $gui_combo_salvagekits, $gui_label_identificationkits, $gui_combo_identificationkits
 Global $gui_group_factionoptions, $gui_label_faction, $gui_radiobutton_donatepoints, $gui_radiobutton_buyfactionresources, $gui_radiobutton_buyfactionscrolls
-Global $gui_group_teamoptions, $gui_teamlabel, $gui_teammemberlabel, $gui_teammemberbuildlabel, _
-		$gui_label_hero_1, $gui_label_hero_2, $gui_label_hero_3, $gui_label_hero_4, $gui_label_hero_5, $gui_label_hero_6, $gui_label_hero_7, _
-		$gui_label_player, $gui_combo_hero_1, $gui_combo_hero_2, $gui_combo_hero_3, $gui_combo_hero_4, $gui_combo_hero_5, $gui_combo_hero_6, $gui_combo_hero_7, _
-		$gui_checkbox_load_build_all, $gui_checkbox_load_build_player, $gui_checkbox_load_build_hero_1, $gui_checkbox_load_build_hero_2, $gui_checkbox_load_build_hero_3, _
-		$gui_checkbox_load_build_hero_4, $gui_checkbox_load_build_hero_5, $gui_checkbox_load_build_hero_6, $gui_checkbox_load_build_hero_7, _
-		$gui_label_build_hero_1, $gui_label_build_hero_2, $gui_label_build_hero_3, $gui_label_build_hero_4, $gui_label_build_hero_5, $gui_label_build_hero_6, $gui_label_build_hero_7, _
-		$gui_input_build_player, $gui_input_build_hero_1, $gui_input_build_hero_2, $gui_input_build_hero_3, $gui_input_build_hero_4, $gui_input_build_hero_5, $gui_input_build_hero_6, $gui_input_build_hero_7
+Global $gui_group_teamoptions, $gui_teamlabel, $gui_teammemberlabel, $gui_teammemberbuildlabel, $gui_checkbox_load_build_all, $gui_button_importteam
+; Buttons choosing the team shown, one per party size ($TEAM_SIZES), and the size shown
+Global $gui_team_size_pills[UBound($TEAM_SIZES)], $gui_team_size = $ID_TEAM_SIZE_LARGE
+; One row per team member: 0 is the player, 1 to 7 the heroes
+Global $gui_team_labels[$ID_TEAM_SIZE_LARGE], $gui_team_heroes[$ID_TEAM_SIZE_LARGE], $gui_team_checkboxes[$ID_TEAM_SIZE_LARGE], $gui_team_inputs[$ID_TEAM_SIZE_LARGE]
 Global $gui_checkbox_usescoutingitems, $gui_checkbox_usetrifecta, $gui_checkbox_usefeast
 Global $gui_group_otheroptions, $gui_button_openstorage, $gui_checkbox_gooffline, $gui_checkbox_flashwhisper
 Global $gui_label_farminformations
@@ -1088,90 +1087,40 @@ EndFunc
 Func CreateTeamPage()
 	$gui_group_teamoptions = ThemedGroup('Team options', 16, 10, 604, 401)
 	$gui_teamlabel = GUICtrlCreateLabel( _
-		'Warning: enabling team setup overrides all bots team setup. Make sure your heroes have:' & @CRLF & _
-		'- correct build' & @CRLF & _
-		'- correct order' & @CRLF & _
-		'- correct behaviour (passive/aggressive)' & @CRLF & _
-		'If party size is 4 or 6, last heroes just will not be added to party.', 35, 41)
-	$gui_checkbox_automaticteamsetup = ThemedCheckbox('Setup team automatically using team options section', 26, 111)
+		'Make a team for each party size: by hand, or by importing the party you are in. All bots share these teams.' & @CRLF & _
+		'With automatic setup, the bot uses the team made for the party size of the outpost it is in, in place of its own' & @CRLF & _
+		'team. A size without a team uses another one. Set the behaviour of the heroes (guard, fight...) in game.', 35, 34, 575, 46)
+	$gui_checkbox_automaticteamsetup = ThemedCheckbox('Set up the team automatically, by party size (this bot)', 26, 82)
+	For $i = 0 To UBound($TEAM_SIZES) - 1
+		$gui_team_size_pills[$i] = FlatButton($TEAM_SIZES[$i] & '-man team', 26 + 98 * $i, 109, 92, 22)
+		GUICtrlSetOnEvent($gui_team_size_pills[$i], 'GuiTeamTabButtonHandler')
+	Next
+	$gui_button_importteam = FlatButton('', 370, 109, 236, 22)
+	ThemedTip($gui_button_importteam, 'Copies the heroes of the party you are in, and all the builds, into the team shown')
+	GUICtrlSetOnEvent($gui_button_importteam, 'GuiTeamTabButtonHandler')
+
 	$gui_teammemberlabel = GUICtrlCreateLabel('Team member', 142, 141, 100, 20)
 	$gui_teammemberbuildlabel = GUICtrlCreateLabel('Team member build', 440, 141, 100, 20)
 	$gui_checkbox_load_build_all = ThemedCheckbox('Load all builds:', 249, 138)
-
-	; Player build setup
-	$gui_label_player = GUICtrlCreateLabel('Player', 120, 168, 114, 20, BitOR($SS_CENTER, $SS_CENTERIMAGE))
-	$gui_checkbox_load_build_player = ThemedCheckbox('Load Player Build:', 249, 168)
-	$gui_input_build_player = ThemedInput('', 370, 168, 236, 20)
-	GUICtrlSetBkColor($gui_label_player, $THEME_BG_FIELD)
-	; Hero 1 setup
-	$gui_label_hero_1 = GUICtrlCreateLabel('Selected Hero 1:', 26, 201, 100, 20)
-	$gui_combo_hero_1 = ThemedCombo('Master of Whispers', 120, 198, 114, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
-	$gui_checkbox_load_build_hero_1 = ThemedCheckbox('Load Hero 1 Build:', 249, 198)
-	$gui_input_build_hero_1 = ThemedInput('OAljUwGopSUBHVyBoBVVbh4B1YA', 370, 198, 236, 20)
-	; Hero 2 setup
-	$gui_label_hero_2 = GUICtrlCreateLabel('Selected Hero 2:', 26, 231, 100, 20)
-	$gui_combo_hero_2 = ThemedCombo('Livia', 120, 228, 114, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
-	$gui_checkbox_load_build_hero_2 = ThemedCheckbox('Load Hero 2 Build:', 249, 228)
-	$gui_input_build_hero_2 = ThemedInput('OAhjQoGYIP3hhWVVaO5EeDzxJ', 370, 228, 236, 20)
-	; Hero 3 setup
-	$gui_label_hero_3 = GUICtrlCreateLabel('Selected Hero 3:', 26, 261, 100, 20)
-	$gui_combo_hero_3 = ThemedCombo('Gwen', 120, 258, 114, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
-	$gui_checkbox_load_build_hero_3 = ThemedCheckbox('Load Hero 3 Build:', 249, 258)
-	$gui_input_build_hero_3 = ThemedInput('OQNEAqwD2ycC0AmupXOIDQEQj', 370, 258, 236, 20)
-	; Hero 4 setup
-	$gui_label_hero_4 = GUICtrlCreateLabel('Selected Hero 4:', 26, 291, 100, 20)
-	$gui_combo_hero_4 = ThemedCombo('Olias', 120, 288, 114, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
-	$gui_checkbox_load_build_hero_4 = ThemedCheckbox('Load Hero 4 Build:', 249, 288)
-	$gui_input_build_hero_4 = ThemedInput('OAhjUwGYoSUBHVoBbhVVWbTODTA', 370, 288, 236, 20)
-	; Hero 5 setup
-	$gui_label_hero_5 = GUICtrlCreateLabel('Selected Hero 5:', 26, 321, 100, 20)
-	$gui_combo_hero_5 = ThemedCombo('Norgu', 120, 318, 114, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
-	$gui_checkbox_load_build_hero_5 = ThemedCheckbox('Load Hero 5 Build:', 249, 318)
-	$gui_input_build_hero_5 = ThemedInput('OQNEAqwD2ycCwpmupXOIDcBQj', 370, 318, 236, 20)
-	; Hero 6 setup
-	$gui_label_hero_6 = GUICtrlCreateLabel('Selected Hero 6:', 26, 351, 100, 20)
-	$gui_combo_hero_6 = ThemedCombo('Xandra', 120, 348, 114, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
-	$gui_checkbox_load_build_hero_6 = ThemedCheckbox('Load Hero 6 Build:', 249, 348)
-	$gui_input_build_hero_6 = ThemedInput('OACiAyk8gNtePuwJ00ZOPLYA', 370, 348, 236, 20)
-	; Hero 7 setup
-	$gui_label_hero_7 = GUICtrlCreateLabel('Selected Hero 7:', 26, 381, 100, 20)
-	$gui_combo_hero_7 = ThemedCombo('Razah', 120, 378, 114, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
-	$gui_checkbox_load_build_hero_7 = ThemedCheckbox('Load Hero 7 Build:', 249, 378)
-	$gui_input_build_hero_7 = ThemedInput('OQNEAqwD2ycCaCmupXOIDMEQj', 370, 378, 236, 20)
-
-	GUICtrlSetData($gui_combo_hero_1, $AVAILABLE_HEROES, 'Master of Whispers')
-	GUICtrlSetData($gui_combo_hero_2, $AVAILABLE_HEROES, 'Livia')
-	GUICtrlSetData($gui_combo_hero_3, $AVAILABLE_HEROES, 'Gwen')
-	GUICtrlSetData($gui_combo_hero_4, $AVAILABLE_HEROES, 'Olias')
-	GUICtrlSetData($gui_combo_hero_5, $AVAILABLE_HEROES, 'Norgu')
-	GUICtrlSetData($gui_combo_hero_6, $AVAILABLE_HEROES, 'Xandra')
-	GUICtrlSetData($gui_combo_hero_7, $AVAILABLE_HEROES, 'Razah')
-
 	GUICtrlSetOnEvent($gui_checkbox_automaticteamsetup, 'GuiTeamTabButtonHandler')
-	GUICtrlSetOnEvent($gui_combo_hero_1, 'GuiTeamTabButtonHandler')
-	GUICtrlSetOnEvent($gui_combo_hero_2, 'GuiTeamTabButtonHandler')
-	GUICtrlSetOnEvent($gui_combo_hero_3, 'GuiTeamTabButtonHandler')
-	GUICtrlSetOnEvent($gui_combo_hero_4, 'GuiTeamTabButtonHandler')
-	GUICtrlSetOnEvent($gui_combo_hero_5, 'GuiTeamTabButtonHandler')
-	GUICtrlSetOnEvent($gui_combo_hero_6, 'GuiTeamTabButtonHandler')
-	GUICtrlSetOnEvent($gui_combo_hero_7, 'GuiTeamTabButtonHandler')
 	GUICtrlSetOnEvent($gui_checkbox_load_build_all, 'GuiTeamTabButtonHandler')
-	GUICtrlSetOnEvent($gui_checkbox_load_build_player, 'GuiTeamTabButtonHandler')
-	GUICtrlSetOnEvent($gui_checkbox_load_build_hero_1, 'GuiTeamTabButtonHandler')
-	GUICtrlSetOnEvent($gui_checkbox_load_build_hero_2, 'GuiTeamTabButtonHandler')
-	GUICtrlSetOnEvent($gui_checkbox_load_build_hero_3, 'GuiTeamTabButtonHandler')
-	GUICtrlSetOnEvent($gui_checkbox_load_build_hero_4, 'GuiTeamTabButtonHandler')
-	GUICtrlSetOnEvent($gui_checkbox_load_build_hero_5, 'GuiTeamTabButtonHandler')
-	GUICtrlSetOnEvent($gui_checkbox_load_build_hero_6, 'GuiTeamTabButtonHandler')
-	GUICtrlSetOnEvent($gui_checkbox_load_build_hero_7, 'GuiTeamTabButtonHandler')
-	GUICtrlSetOnEvent($gui_input_build_player, 'GuiTeamTabButtonHandler')
-	GUICtrlSetOnEvent($gui_input_build_hero_1, 'GuiTeamTabButtonHandler')
-	GUICtrlSetOnEvent($gui_input_build_hero_2, 'GuiTeamTabButtonHandler')
-	GUICtrlSetOnEvent($gui_input_build_hero_3, 'GuiTeamTabButtonHandler')
-	GUICtrlSetOnEvent($gui_input_build_hero_4, 'GuiTeamTabButtonHandler')
-	GUICtrlSetOnEvent($gui_input_build_hero_5, 'GuiTeamTabButtonHandler')
-	GUICtrlSetOnEvent($gui_input_build_hero_6, 'GuiTeamTabButtonHandler')
-	GUICtrlSetOnEvent($gui_input_build_hero_7, 'GuiTeamTabButtonHandler')
+
+	For $i = 0 To $ID_TEAM_SIZE_LARGE - 1
+		Local $y = 168 + 30 * $i
+		If $i == 0 Then
+			$gui_team_labels[0] = GUICtrlCreateLabel('Player', 120, $y, 114, 20, BitOR($SS_CENTER, $SS_CENTERIMAGE))
+			GUICtrlSetBkColor($gui_team_labels[0], $THEME_BG_FIELD)
+		Else
+			$gui_team_labels[$i] = GUICtrlCreateLabel('Selected Hero ' & $i & ':', 26, $y + 3, 92, 20)
+			$gui_team_heroes[$i] = ThemedCombo('', 120, $y, 114, 20, BitOR($CBS_DROPDOWNLIST, $WS_VSCROLL))
+			GUICtrlSetData($gui_team_heroes[$i], $AVAILABLE_HEROES)
+			GUICtrlSetOnEvent($gui_team_heroes[$i], 'GuiTeamTabButtonHandler')
+		EndIf
+		$gui_team_checkboxes[$i] = ThemedCheckbox('Load ' & ($i == 0 ? 'Player' : 'Hero ' & $i) & ' Build:', 249, $y)
+		$gui_team_inputs[$i] = ThemedInput('', 370, $y, 236, 20)
+		GUICtrlSetOnEvent($gui_team_checkboxes[$i], 'GuiTeamTabButtonHandler')
+		GUICtrlSetOnEvent($gui_team_inputs[$i], 'GuiTeamTabButtonHandler')
+	Next
 EndFunc
 
 
@@ -1369,6 +1318,8 @@ Func GuiStartButtonHandler()
 			ThemeSetButtonColors($gui_startbutton, $THEME_DANGER_BG, $THEME_DANGER_TEXT)
 			$runtime_status = 'RUNNING'
 		Case 'INITIALIZED'
+			GUICtrlSetData($gui_startbutton, 'Pause')
+			ThemeSetButtonColors($gui_startbutton, $THEME_DANGER_BG, $THEME_DANGER_TEXT)
 			$runtime_status = 'RUNNING'
 		Case 'RUNNING'
 			; The button stays clickable but does nothing until the run ends (see WILL_PAUSE)
@@ -1464,119 +1415,79 @@ Func GuiOptionsHandler()
 EndFunc
 
 
-;~ Handle buttons in team tab
+;~ Handle buttons in team tab. Every edit is saved right away.
 Func GuiTeamTabButtonHandler()
-	Local $checked
-	Switch @GUI_CtrlId
-		Case $gui_checkbox_automaticteamsetup
-			Local $autoTeamSetup = GUICtrlRead($gui_checkbox_automaticteamsetup) == $GUI_CHECKED
-			$run_options_cache['team.automatic_team_setup'] = $autoTeamSetup
-			UpdateTeamComboboxes($autoTeamSetup)
-		; Saving the chosen heroes, in cache
-		Case $gui_combo_hero_1
-			$run_options_cache['team.hero_1'] = GUICtrlRead($gui_combo_hero_1)
-		Case $gui_combo_hero_2
-			$run_options_cache['team.hero_2'] = GUICtrlRead($gui_combo_hero_2)
-		Case $gui_combo_hero_3
-			$run_options_cache['team.hero_3'] = GUICtrlRead($gui_combo_hero_3)
-		Case $gui_combo_hero_4
-			$run_options_cache['team.hero_4'] = GUICtrlRead($gui_combo_hero_4)
-		Case $gui_combo_hero_5
-			$run_options_cache['team.hero_5'] = GUICtrlRead($gui_combo_hero_5)
-		Case $gui_combo_hero_6
-			$run_options_cache['team.hero_6'] = GUICtrlRead($gui_combo_hero_6)
-		Case $gui_combo_hero_7
-			$run_options_cache['team.hero_7'] = GUICtrlRead($gui_combo_hero_7)
-		; Saving whether the player and hero builds are loaded, in cache
-		Case $gui_checkbox_load_build_all
-			Local $checked = GUICtrlRead($gui_checkbox_load_build_all) == $GUI_CHECKED
-			$run_options_cache['team.load_all_builds'] = $checked
-			; Setting all the run options to checked
-			$run_options_cache['team.load_player_build'] = $checked
-			$run_options_cache['team.load_hero_1_build'] = $checked
-			$run_options_cache['team.load_hero_2_build'] = $checked
-			$run_options_cache['team.load_hero_3_build'] = $checked
-			$run_options_cache['team.load_hero_4_build'] = $checked
-			$run_options_cache['team.load_hero_5_build'] = $checked
-			$run_options_cache['team.load_hero_6_build'] = $checked
-			$run_options_cache['team.load_hero_7_build'] = $checked
-			; Setting all checkboxes checked/unchecked
-			GUICtrlSetState($gui_checkbox_load_build_player, $checked ? $GUI_CHECKED : $GUI_UNCHECKED)
-			GUICtrlSetState($gui_checkbox_load_build_hero_1, $checked ? $GUI_CHECKED : $GUI_UNCHECKED)
-			GUICtrlSetState($gui_checkbox_load_build_hero_2, $checked ? $GUI_CHECKED : $GUI_UNCHECKED)
-			GUICtrlSetState($gui_checkbox_load_build_hero_3, $checked ? $GUI_CHECKED : $GUI_UNCHECKED)
-			GUICtrlSetState($gui_checkbox_load_build_hero_4, $checked ? $GUI_CHECKED : $GUI_UNCHECKED)
-			GUICtrlSetState($gui_checkbox_load_build_hero_5, $checked ? $GUI_CHECKED : $GUI_UNCHECKED)
-			GUICtrlSetState($gui_checkbox_load_build_hero_6, $checked ? $GUI_CHECKED : $GUI_UNCHECKED)
-			GUICtrlSetState($gui_checkbox_load_build_hero_7, $checked ? $GUI_CHECKED : $GUI_UNCHECKED)
-			; Setting all inputs enabled/disabled
-			GUICtrlSetState($gui_input_build_player, $checked ? $GUI_ENABLE : $GUI_DISABLE)
-			GUICtrlSetState($gui_input_build_hero_1, $checked ? $GUI_ENABLE : $GUI_DISABLE)
-			GUICtrlSetState($gui_input_build_hero_2, $checked ? $GUI_ENABLE : $GUI_DISABLE)
-			GUICtrlSetState($gui_input_build_hero_3, $checked ? $GUI_ENABLE : $GUI_DISABLE)
-			GUICtrlSetState($gui_input_build_hero_4, $checked ? $GUI_ENABLE : $GUI_DISABLE)
-			GUICtrlSetState($gui_input_build_hero_5, $checked ? $GUI_ENABLE : $GUI_DISABLE)
-			GUICtrlSetState($gui_input_build_hero_6, $checked ? $GUI_ENABLE : $GUI_DISABLE)
-			GUICtrlSetState($gui_input_build_hero_7, $checked ? $GUI_ENABLE : $GUI_DISABLE)
-		Case $gui_checkbox_load_build_player
-			$checked = GUICtrlRead($gui_checkbox_load_build_player) == $GUI_CHECKED
-			$run_options_cache['team.load_player_build'] = $checked
-			GUICtrlSetState($gui_input_build_player, $checked ? $GUI_ENABLE : $GUI_DISABLE)
-		Case $gui_checkbox_load_build_hero_1
-			$checked = GUICtrlRead($gui_checkbox_load_build_hero_1) == $GUI_CHECKED
-			$run_options_cache['team.load_hero_1_build'] = $checked
-			GUICtrlSetState($gui_input_build_hero_1, $checked ? $GUI_ENABLE : $GUI_DISABLE)
-		Case $gui_checkbox_load_build_hero_2
-			$checked = GUICtrlRead($gui_checkbox_load_build_hero_2) == $GUI_CHECKED
-			$run_options_cache['team.load_hero_2_build'] = $checked
-			GUICtrlSetState($gui_input_build_hero_2, $checked ? $GUI_ENABLE : $GUI_DISABLE)
-		Case $gui_checkbox_load_build_hero_3
-			$checked = GUICtrlRead($gui_checkbox_load_build_hero_3) == $GUI_CHECKED
-			$run_options_cache['team.load_hero_3_build'] = $checked
-			GUICtrlSetState($gui_input_build_hero_3, $checked ? $GUI_ENABLE : $GUI_DISABLE)
-		Case $gui_checkbox_load_build_hero_4
-			$checked = GUICtrlRead($gui_checkbox_load_build_hero_4) == $GUI_CHECKED
-			$run_options_cache['team.load_hero_4_build'] = $checked
-			GUICtrlSetState($gui_input_build_hero_4, $checked ? $GUI_ENABLE : $GUI_DISABLE)
-		Case $gui_checkbox_load_build_hero_5
-			$checked = GUICtrlRead($gui_checkbox_load_build_hero_5) == $GUI_CHECKED
-			$run_options_cache['team.load_hero_5_build'] = $checked
-			GUICtrlSetState($gui_input_build_hero_5, $checked ? $GUI_ENABLE : $GUI_DISABLE)
-		Case $gui_checkbox_load_build_hero_6
-			$checked = GUICtrlRead($gui_checkbox_load_build_hero_6) == $GUI_CHECKED
-			$run_options_cache['team.load_hero_6_build'] = $checked
-			GUICtrlSetState($gui_input_build_hero_6, $checked ? $GUI_ENABLE : $GUI_DISABLE)
-		Case $gui_checkbox_load_build_hero_7
-			$checked = GUICtrlRead($gui_checkbox_load_build_hero_7) == $GUI_CHECKED
-			$run_options_cache['team.load_hero_7_build'] = $checked
-			GUICtrlSetState($gui_input_build_hero_7, $checked ? $GUI_ENABLE : $GUI_DISABLE)
-		; Saving the player and hero builds in cache
-		Case $gui_input_build_player
-			$run_options_cache['team.player_build'] = GUICtrlRead($gui_input_build_player)
-		Case $gui_input_build_hero_1
-			$run_options_cache['team.hero_1_build'] = GUICtrlRead($gui_input_build_hero_1)
-		Case $gui_input_build_hero_2
-			$run_options_cache['team.hero_2_build'] = GUICtrlRead($gui_input_build_hero_2)
-		Case $gui_input_build_hero_3
-			$run_options_cache['team.hero_3_build'] = GUICtrlRead($gui_input_build_hero_3)
-		Case $gui_input_build_hero_4
-			$run_options_cache['team.hero_4_build'] = GUICtrlRead($gui_input_build_hero_4)
-		Case $gui_input_build_hero_5
-			$run_options_cache['team.hero_5_build'] = GUICtrlRead($gui_input_build_hero_5)
-		Case $gui_input_build_hero_6
-			$run_options_cache['team.hero_6_build'] = GUICtrlRead($gui_input_build_hero_6)
-		Case $gui_input_build_hero_7
-			$run_options_cache['team.hero_7_build'] = GUICtrlRead($gui_input_build_hero_7)
-		Case Else
-			MsgBox(0, 'Error', 'This button is not coded yet.')
-	EndSwitch
-	SaveTeamOptionsToRunConfiguration()
+	Local $control = @GUI_CtrlId
+	If $control == $gui_checkbox_automaticteamsetup Then
+		$run_options_cache['team.automatic_team_setup'] = GUICtrlRead($gui_checkbox_automaticteamsetup) == $GUI_CHECKED
+		SaveCurrentBotOptions()
+		Return
+	EndIf
+	If $control == $gui_button_importteam Then Return ImportTeamFromGame()
+	For $i = 0 To UBound($TEAM_SIZES) - 1
+		If $control <> $gui_team_size_pills[$i] Then ContinueLoop
+		$gui_team_size = $TEAM_SIZES[$i]
+		RefreshTeamTab()
+		Return
+	Next
+
+	If $control == $gui_checkbox_load_build_all Then
+		Local $checked = GUICtrlRead($gui_checkbox_load_build_all) == $GUI_CHECKED
+		TeamSet($gui_team_size, 'load_all_builds', $checked)
+		For $i = 0 To $gui_team_size - 1
+			TeamSet($gui_team_size, TeamLoadOption($i), $checked)
+		Next
+		RefreshTeamTab()
+	Else
+		For $i = 0 To $gui_team_size - 1
+			Switch $control
+				Case $gui_team_heroes[$i]
+					TeamSet($gui_team_size, 'hero_' & $i, GUICtrlRead($control))
+				Case $gui_team_checkboxes[$i]
+					TeamSet($gui_team_size, TeamLoadOption($i), GUICtrlRead($control) == $GUI_CHECKED)
+					ThemeSetEnabled($gui_team_inputs[$i], GUICtrlRead($control) == $GUI_CHECKED)
+				Case $gui_team_inputs[$i]
+					TeamSet($gui_team_size, TeamBuildOption($i), StringStripWS(GUICtrlRead($control), $STR_STRIPLEADING + $STR_STRIPTRAILING))
+			EndSwitch
+		Next
+	EndIf
+	SavePartyTeams()
 EndFunc
 
 
-;~ The team tab is the team the next session of this bot starts with, so every edit goes straight to the bot's options file
-Func SaveTeamOptionsToRunConfiguration()
-	SaveCurrentBotOptions()
+;~ Names of the options of a team member, 0 is the player
+Func TeamLoadOption($member)
+	Return $member == 0 ? 'load_player_build' : 'load_hero_' & $member & '_build'
+EndFunc
+
+
+Func TeamBuildOption($member)
+	Return $member == 0 ? 'player_build' : 'hero_' & $member & '_build'
+EndFunc
+
+
+;~ Import button: copies the party in game into the team shown
+Func ImportTeamFromGame()
+	If Not ThemeIsEnabled($gui_button_importteam) Then Return
+	; Not connected to the game before the first start
+	If $runtime_status == 'UNINITIALIZED' Then
+		Local $character = GUICtrlRead($gui_combo_characterchoice)
+		If $character == '' Then
+			Warn('Choose a character first')
+			Return
+		EndIf
+		If Authentification($character) <> $SUCCESS Then Return
+		$character_name = $character
+		$runtime_status = 'INITIALIZED'
+		; As after a start: the hub stays with this character
+		GUICtrlSetState($gui_combo_characterchoice, $GUI_DISABLE)
+	EndIf
+	If TeamHeroCount($gui_team_size) > 0 Then
+		Local $answer = MsgBox(BitOR($MB_YESNO, $MB_ICONQUESTION), 'Import team', _
+			'Replace the ' & $gui_team_size & '-man team with the party you are in?', 0, $gui_botshub)
+		If $answer <> $IDYES Then Return
+	EndIf
+	If ImportPartyToTeam($gui_team_size) Then RefreshTeamTab()
 EndFunc
 
 
@@ -2130,44 +2041,38 @@ Func RefreshCharactersComboBox()
 EndFunc
 
 
-;~ Update team comboboxes
-Func UpdateTeamComboboxes($autoTeamSetup)
-	If $autoTeamSetup Then
-		EnableTeamComboboxes()
-	Else
-		DisableTeamComboboxes()
-	EndIf
-EndFunc
-
-
-;~ Enable team comboboxes
-Func EnableTeamComboboxes()
-	SetTeamControlsEnabled(True)
-EndFunc
-
-
-;~ Disable team comboboxes
-Func DisableTeamComboboxes()
-	SetTeamControlsEnabled(False)
-EndFunc
-
-
-;~ Enable or disable the team tab controls. Build inputs are only enabled when their build is loaded.
-Func SetTeamControlsEnabled($enabled)
-	Local $heroCombos[] = [$gui_combo_hero_1, $gui_combo_hero_2, $gui_combo_hero_3, $gui_combo_hero_4, $gui_combo_hero_5, $gui_combo_hero_6, $gui_combo_hero_7]
-	Local $buildCheckboxes[] = [$gui_checkbox_load_build_player, $gui_checkbox_load_build_hero_1, $gui_checkbox_load_build_hero_2, $gui_checkbox_load_build_hero_3, _
-		$gui_checkbox_load_build_hero_4, $gui_checkbox_load_build_hero_5, $gui_checkbox_load_build_hero_6, $gui_checkbox_load_build_hero_7]
-	Local $buildInputs[] = [$gui_input_build_player, $gui_input_build_hero_1, $gui_input_build_hero_2, $gui_input_build_hero_3, _
-		$gui_input_build_hero_4, $gui_input_build_hero_5, $gui_input_build_hero_6, $gui_input_build_hero_7]
-
-	ThemeSetEnabled($gui_label_player, $enabled)
-	ThemeSetEnabled($gui_checkbox_load_build_all, $enabled)
-	For $i = 0 To UBound($heroCombos) - 1
-		ThemeSetEnabled($heroCombos[$i], $enabled)
+;~ Show the team of the selected size in the team tab
+Func RefreshTeamTab()
+	For $i = 0 To UBound($TEAM_SIZES) - 1
+		Local $selected = $TEAM_SIZES[$i] == $gui_team_size
+		ThemeSetButtonColors($gui_team_size_pills[$i], $selected ? $THEME_ACCENT_BG : $THEME_BG_FIELD, $selected ? $THEME_ACCENT_TEXT : $THEME_TEXT_MUTED)
 	Next
-	For $i = 0 To UBound($buildCheckboxes) - 1
-		ThemeSetEnabled($buildCheckboxes[$i], $enabled)
-		ThemeSetEnabled($buildInputs[$i], $enabled And GUICtrlRead($buildCheckboxes[$i]) == $GUI_CHECKED)
+	GUICtrlSetData($gui_button_importteam, 'Import current party as ' & $gui_team_size & '-man team')
+	GUICtrlSetState($gui_checkbox_load_build_all, TeamGet($gui_team_size, 'load_all_builds') ? $GUI_CHECKED : $GUI_UNCHECKED)
+	For $i = 0 To $ID_TEAM_SIZE_LARGE - 1
+		Local $used = $i < $gui_team_size
+		If $i > 0 Then
+			; The list is filled again to select nothing when there is no hero
+			GUICtrlSetData($gui_team_heroes[$i], '|' & $AVAILABLE_HEROES, $used ? TeamGet($gui_team_size, 'hero_' & $i) : '')
+		EndIf
+		GUICtrlSetState($gui_team_checkboxes[$i], $used And TeamGet($gui_team_size, TeamLoadOption($i)) ? $GUI_CHECKED : $GUI_UNCHECKED)
+		GUICtrlSetData($gui_team_inputs[$i], $used ? TeamGet($gui_team_size, TeamBuildOption($i)) : '')
+	Next
+	SetTeamControlsEnabled($runtime_status <> 'RUNNING' And $runtime_status <> 'WILL_PAUSE')
+EndFunc
+
+
+;~ Enable or disable the team tab controls. Places the team does not have are disabled, build inputs are only enabled when their build is loaded.
+Func SetTeamControlsEnabled($enabled)
+	ThemeSetEnabled($gui_checkbox_automaticteamsetup, $enabled)
+	ThemeSetEnabled($gui_button_importteam, $enabled)
+	ThemeSetEnabled($gui_checkbox_load_build_all, $enabled)
+	For $i = 0 To $ID_TEAM_SIZE_LARGE - 1
+		Local $usable = $enabled And $i < $gui_team_size
+		ThemeSetEnabled($gui_team_labels[$i], $usable)
+		If $i > 0 Then ThemeSetEnabled($gui_team_heroes[$i], $usable)
+		ThemeSetEnabled($gui_team_checkboxes[$i], $usable)
+		ThemeSetEnabled($gui_team_inputs[$i], $usable And GUICtrlRead($gui_team_checkboxes[$i]) == $GUI_CHECKED)
 	Next
 EndFunc
 
@@ -2177,7 +2082,7 @@ Func EnableGUIComboboxes()
 	; Enabling changing account is non trivial
 	;GUICtrlSetState($gui_combo_characterchoice, $GUI_ENABLE)
 	SetBotSelectionEnabled(True)
-	UpdateTeamComboboxes($run_options_cache['team.automatic_team_setup'])
+	SetTeamControlsEnabled(True)
 EndFunc
 
 
@@ -2185,7 +2090,7 @@ EndFunc
 Func DisableGUIComboboxes()
 	GUICtrlSetState($gui_combo_characterchoice, $GUI_DISABLE)
 	SetBotSelectionEnabled(False)
-	DisableTeamComboboxes()
+	SetTeamControlsEnabled(False)
 EndFunc
 
 
@@ -2283,52 +2188,7 @@ Func ApplyConfigToGUI()
 	GUICtrlSetState($gui_radiobutton_buyfactionscrolls, $run_options_cache['run.buy_faction_scrolls'] ? $GUI_CHECKED : $GUI_UNCHECKED)
 
 	GUICtrlSetState($gui_checkbox_automaticteamsetup, $run_options_cache['team.automatic_team_setup'] ? $GUI_CHECKED : $GUI_UNCHECKED)
-	GUICtrlSetData($gui_combo_hero_1, $run_options_cache['team.hero_1'])
-	GUICtrlSetData($gui_combo_hero_2, $run_options_cache['team.hero_2'])
-	GUICtrlSetData($gui_combo_hero_3, $run_options_cache['team.hero_3'])
-	GUICtrlSetData($gui_combo_hero_4, $run_options_cache['team.hero_4'])
-	GUICtrlSetData($gui_combo_hero_5, $run_options_cache['team.hero_5'])
-	GUICtrlSetData($gui_combo_hero_6, $run_options_cache['team.hero_6'])
-	GUICtrlSetData($gui_combo_hero_7, $run_options_cache['team.hero_7'])
-	GUICtrlSetState($gui_checkbox_load_build_all, $run_options_cache['team.load_all_builds'] ? $GUI_CHECKED : $GUI_UNCHECKED)
-	GUICtrlSetState($gui_checkbox_load_build_player, $run_options_cache['team.load_player_build'] ? $GUI_CHECKED : $GUI_UNCHECKED)
-	GUICtrlSetState($gui_checkbox_load_build_hero_1, $run_options_cache['team.load_hero_1_build'] ? $GUI_CHECKED : $GUI_UNCHECKED)
-	GUICtrlSetState($gui_checkbox_load_build_hero_2, $run_options_cache['team.load_hero_2_build'] ? $GUI_CHECKED : $GUI_UNCHECKED)
-	GUICtrlSetState($gui_checkbox_load_build_hero_3, $run_options_cache['team.load_hero_3_build'] ? $GUI_CHECKED : $GUI_UNCHECKED)
-	GUICtrlSetState($gui_checkbox_load_build_hero_4, $run_options_cache['team.load_hero_4_build'] ? $GUI_CHECKED : $GUI_UNCHECKED)
-	GUICtrlSetState($gui_checkbox_load_build_hero_5, $run_options_cache['team.load_hero_5_build'] ? $GUI_CHECKED : $GUI_UNCHECKED)
-	GUICtrlSetState($gui_checkbox_load_build_hero_6, $run_options_cache['team.load_hero_6_build'] ? $GUI_CHECKED : $GUI_UNCHECKED)
-	GUICtrlSetState($gui_checkbox_load_build_hero_7, $run_options_cache['team.load_hero_7_build'] ? $GUI_CHECKED : $GUI_UNCHECKED)
-	GUICtrlSetData($gui_input_build_player, $run_options_cache['team.player_build'])
-	GUICtrlSetData($gui_input_build_hero_1, $run_options_cache['team.hero_1_build'])
-	GUICtrlSetData($gui_input_build_hero_2, $run_options_cache['team.hero_2_build'])
-	GUICtrlSetData($gui_input_build_hero_3, $run_options_cache['team.hero_3_build'])
-	GUICtrlSetData($gui_input_build_hero_4, $run_options_cache['team.hero_4_build'])
-	GUICtrlSetData($gui_input_build_hero_5, $run_options_cache['team.hero_5_build'])
-	GUICtrlSetData($gui_input_build_hero_6, $run_options_cache['team.hero_6_build'])
-	GUICtrlSetData($gui_input_build_hero_7, $run_options_cache['team.hero_7_build'])
-	UpdateTeamComboboxes($run_options_cache['team.automatic_team_setup'])
-EndFunc
-
-
-;~ Push the team stored in the settings into the team tab without touching the rest of the GUI
-Func RefreshTeamTabFromSettings()
-	If $gui_combo_hero_1 == 0 Or $gui_combo_hero_1 == Null Then Return
-	GUICtrlSetData($gui_combo_hero_1, $run_options_cache['team.hero_1'])
-	GUICtrlSetData($gui_combo_hero_2, $run_options_cache['team.hero_2'])
-	GUICtrlSetData($gui_combo_hero_3, $run_options_cache['team.hero_3'])
-	GUICtrlSetData($gui_combo_hero_4, $run_options_cache['team.hero_4'])
-	GUICtrlSetData($gui_combo_hero_5, $run_options_cache['team.hero_5'])
-	GUICtrlSetData($gui_combo_hero_6, $run_options_cache['team.hero_6'])
-	GUICtrlSetData($gui_combo_hero_7, $run_options_cache['team.hero_7'])
-	GUICtrlSetData($gui_input_build_player, $run_options_cache['team.player_build'])
-	GUICtrlSetData($gui_input_build_hero_1, $run_options_cache['team.hero_1_build'])
-	GUICtrlSetData($gui_input_build_hero_2, $run_options_cache['team.hero_2_build'])
-	GUICtrlSetData($gui_input_build_hero_3, $run_options_cache['team.hero_3_build'])
-	GUICtrlSetData($gui_input_build_hero_4, $run_options_cache['team.hero_4_build'])
-	GUICtrlSetData($gui_input_build_hero_5, $run_options_cache['team.hero_5_build'])
-	GUICtrlSetData($gui_input_build_hero_6, $run_options_cache['team.hero_6_build'])
-	GUICtrlSetData($gui_input_build_hero_7, $run_options_cache['team.hero_7_build'])
+	RefreshTeamTab()
 EndFunc
 #EndRegion Configuration
 

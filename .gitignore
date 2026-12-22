@@ -7,6 +7,7 @@ conf/farm/*
 conf/loot/*
 conf/recordings/*
 conf/last_farm.txt
+conf/teams.json
 conf/title_routes.ini
 conf/title_skipped.ini
 conf/recent_farms.txt
