@@ -62,6 +62,8 @@ Global Const $PATHING_TRAVEL_PORTAL_MODELS[] = [0x4E6B2, 0x3C5AC, 0xA825, 0xE723
 Global Const $PATHING_MAX_PROPS = 100000
 
 Global $pathing_map_id = -1
+; Mission outposts have the same map ID as their mission: the map type tells them apart
+Global $pathing_map_type = -1
 Global $pathing_cell = $PATHING_CELL_SIZE
 Global $pathing_min_x = 0
 Global $pathing_min_y = 0
@@ -121,8 +123,8 @@ Global $pathing_stamp_value = 0
 
 ;~ Loads the walkable grid of the current map, unless it is already loaded. Returns True on success.
 Func PathingLoadMap($force = False)
-	Local $mapID = GetMapID()
-	If Not $force And $pathing_map_id == $mapID And $pathing_walkable_count > 0 Then Return True
+	Local $mapID = GetMapID(), $mapType = GetMapType()
+	If Not $force And $pathing_map_id == $mapID And $pathing_map_type == $mapType And $pathing_walkable_count > 0 Then Return True
 	$pathing_map_id = -1
 	$pathing_walkable_count = 0
 
@@ -135,6 +137,7 @@ Func PathingLoadMap($force = False)
 	PathingBuildGrid($trapezoids, $planes, $links)
 	PathingMarkExits(PathingReadExits())
 	$pathing_map_id = $mapID
+	$pathing_map_type = $mapType
 	Info('Walkable area of ' & PathingMapName($mapID) & ': ' & $pathing_trapezoid_count & ' trapezoids on ' & $pathing_planes & ' plane(s), ' _
 		& $pathing_portal_count & ' portal(s) between planes, ' & $pathing_width & 'x' & $pathing_height & ' squares of ' & $pathing_cell & ', ' _
 		& $pathing_walkable_count & ' walkable cells (' & $pathing_overlap_count & ' over or under another plane), ' & UBound($pathing_exits) _

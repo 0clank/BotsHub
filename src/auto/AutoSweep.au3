@@ -129,14 +129,16 @@ Global $auto_sweep_crumb_count = 0
 Global $auto_sweep_crumb_next = 0
 
 
-;~ Sweeps the current explorable area: hunting foes and finishing on the vanquish counter, or exploring it
+;~ Sweeps the current map: hunting foes and finishing on the vanquish counter (explorable areas only), or exploring it
+;~ (towns and outposts too)
 Func AutoSweepStart($huntFoes, $vanquish, $coverRange, $name)
 	$auto_sweep_hunt_foes = $huntFoes
 	$auto_sweep_vanquish = $vanquish
 	$auto_sweep_cover_range = $coverRange
 	$auto_sweep_name = $name
-	If GetMapType() <> $ID_EXPLORABLE Then
-		Error($name & ': walk into an explorable area, then press Start')
+	Local $mapType = GetMapType()
+	If $mapType <> $ID_EXPLORABLE And ($huntFoes Or $vanquish Or $mapType <> $ID_OUTPOST) Then
+		Error($name & ': ' & ($huntFoes Or $vanquish ? 'walk into an explorable area' : 'wait for the map to load') & ', then press Start')
 		Return $PAUSE
 	EndIf
 	If Not PathingLoadMap() Then Return $PAUSE
@@ -159,7 +161,7 @@ Func AutoSweepDumpPathingFarm()
 	Else
 		Warn('The player does not stand on a walkable cell: the walkable area may be read wrong')
 	EndIf
-	If GetMapType() == $ID_EXPLORABLE Then
+	If GetMapType() <> $ID_LOADING Then
 		Local $start = AutoSweepAgentCell(GetMyAgent())
 		If $start <> -1 Then
 			PathingSearchFrom($start)
@@ -191,14 +193,15 @@ EndFunc
 
 ;~ Main loop: hunt foes in sight (vanquish), otherwise walk to the nearest unseen part of the map
 Func AutoSweepRun()
-	Local $mapID = GetMapID()
+	Local $mapID = GetMapID(), $mapType = GetMapType()
 	Local $pass = 1
 	Local $retry = 0
 	Local $runTimer = TimerInit()
 	Local $progressTimer = TimerInit()
 	Local $offGrid = 0
 	While $runtime_status == 'RUNNING'
-		If GetMapID() <> $mapID Then
+		; The type too: a mission has the same map ID as its outpost
+		If GetMapID() <> $mapID Or GetMapType() <> $mapType Then
 			Error('Left ' & PathingMapName($mapID) & ', stopping')
 			Return $FAIL
 		EndIf
@@ -659,6 +662,8 @@ EndFunc
 
 
 Func AutoSweepFoesInFightRange()
+	; No fights in towns and outposts
+	If GetMapType() <> $ID_EXPLORABLE Then Return 0
 	Return CountFoesInRangeOfAgent(GetMyAgent(), $AUTO_SWEEP_FIGHT_RANGE, AutoSweepFightFilter)
 EndFunc
 

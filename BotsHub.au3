@@ -333,6 +333,7 @@ Func RunFarmLoop()
 		Notice('GW client is disconnected or at the login screen - stopping so nothing is done against an empty client')
 		Return $PAUSE
 	EndIf
+	$run_start_map_id = GetMapID()
 	Local $inventorySpaceNeeded = $farm[2]
 	$shared_loot_keep_farmed_greens = ($farm_name == 'Focus Hanaku' Or $farm_name == 'Wingstorm' Or $farm_name == 'Brightclaw')
 	$shared_loot_skip_green_weapons = (StringLeft($farm_name, 3) == 'SoO' Or StringLeft($farm_name, 6) == 'Froggy' Or StringLeft($farm_name, 7) == 'Varajar')

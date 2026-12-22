@@ -10,7 +10,7 @@
 ; See the License for the specific language governing permissions and
 ; limitations under the License.
 ;
-; Auto Explore: walks the whole explorable area the player is in, on any map, with the auto sweep
+; Auto Explore: walks the whole map the player is in, explorable area, town or outpost, with the auto sweep
 ; (AutoSweep.au3): the nearest unseen part of the map is walked to until every reachable walkable
 ; cell has been within $AUTO_EXPLORE_COVER_RANGE of the player. Foes are not hunted, only the ones
 ; that come in aggro range are fought.
@@ -26,8 +26,8 @@
 
 Opt('MustDeclareVars', True)
 
-Global Const $AUTO_EXPLORE_INFORMATIONS = 'Explores the whole explorable area you are in, on any map.' & @CRLF _
-	& '- Walk into the explorable area, then press Start.' & @CRLF _
+Global Const $AUTO_EXPLORE_INFORMATIONS = 'Explores the whole map you are in: explorable area, town or outpost.' & @CRLF _
+	& '- Go to the map to explore, then press Start.' & @CRLF _
 	& '- The walkable area of the map is read from the game, then walked until every reachable part has been' & @CRLF _
 	& '  passed close by, going each time to the nearest part not seen yet.' & @CRLF _
 	& '- Foes are not hunted: only those that come in aggro range are fought, by casting skills 1 to 8.' & @CRLF _
@@ -40,11 +40,15 @@ Global Const $AUTO_EXPLORE_DURATION = 60 * 60 * 1000
 ; deeper into side passages and dead ends, and takes longer.
 Global Const $AUTO_EXPLORE_COVER_RANGE = 1000
 
+; Map the player was on when the run started (set by RunFarmLoop), before any trip to town for the inventory or the team setup
+Global $run_start_map_id = 0
 
-;~ Auto Explore bot: walks the whole current explorable area
+
+;~ Auto Explore bot: walks the whole current map, explorable area, town or outpost
 Func AutoExploreFarm()
-	If GetMapType() <> $ID_EXPLORABLE Then
-		Error('Walk into the explorable area to explore, then press Start')
+	; Clearing the inventory or setting up the team before the run can travel to a town: that town is not the map to explore
+	If GetMapID() <> $run_start_map_id Then
+		Error('Travelled from ' & PathingMapName($run_start_map_id) & ' to ' & PathingMapName(GetMapID()) & ' before exploring (inventory or team setup): go back to the map to explore, then press Start')
 		Return $PAUSE
 	EndIf
 	Notice('Exploring ' & PathingMapName(GetMapID()))
