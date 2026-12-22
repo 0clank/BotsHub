@@ -45,6 +45,7 @@ Opt('MustDeclareVars', True)
 #include 'lib/Utils.au3'
 #include 'lib/Utils-Console.au3'
 #include 'lib/Utils-Debugger.au3'
+#include 'lib/Utils-RunLog.au3'
 #include 'lib/Utils-Items_Modstructs.au3'
 #include 'lib/Utils-Shared_Memory.au3'
 #include 'lib/Utils-Storage.au3'
@@ -205,6 +206,7 @@ $run_options_cache['run.buy_faction_resources'] = False
 $run_options_cache['run.collect_data'] = False
 $run_options_cache['run.go_offline'] = False
 $run_options_cache['run.flash_whisper'] = False
+$run_options_cache['run.debug_log'] = False
 $run_options_cache['team.automatic_team_setup'] = False
 ; Overrides on $run_options_cache for frequent usage
 Global $district_name = 'Default'
@@ -391,6 +393,9 @@ Func RunFarmLoop()
 	; against screen-off rendering pipeline freezes.
 	ForceGwWindowActive()
 
+	Local $debugLog = $run_options_cache['run.debug_log'] And $character_name <> ''
+	If $debugLog Then RunLogStart($farm_name)
+
 	Local $farmFunction = $farm[1]
 	If $run_mode == 'HEADLESS' Then
 		$result = $farmFunction()
@@ -405,6 +410,7 @@ Func RunFarmLoop()
 		Info('Run ' & ($result == $FAIL ? 'failed' : 'successful') & ' after: ' & ConvertTimeToMinutesString($elapsedTime))
 		UpdateStats($result, $elapsedTime)
 	EndIf
+	If $debugLog Then RunLogStop()
 	ClearMemory(GetProcessHandle())
 	; _PurgeHook()
 	Return $result
@@ -528,6 +534,7 @@ Func ReadConfigFromJson($jsonString, $includeMainSelection = True)
 	$run_options_cache['run.collect_data'] = _JSON_Get($jsonObject, 'run.collect_data')
 	$run_options_cache['run.go_offline'] = _JSON_Get($jsonObject, 'run.go_offline')
 	$run_options_cache['run.flash_whisper'] = _JSON_Get($jsonObject, 'run.flash_whisper')
+	$run_options_cache['run.debug_log'] = _JSON_Get($jsonObject, 'run.debug_log') == True
 	$run_options_cache['run.donate_faction_points'] = _JSON_Get($jsonObject, 'run.donate_faction_points')
 	$run_options_cache['run.buy_faction_resources'] = _JSON_Get($jsonObject, 'run.buy_faction_resources')
 	$run_options_cache['run.buy_faction_scrolls'] = _JSON_Get($jsonObject, 'run.buy_faction_scrolls')
@@ -557,6 +564,7 @@ Func WriteConfigToJson()
 	_JSON_addChangeDelete($jsonObject, 'run.collect_data', $run_options_cache['run.collect_data'])
 	_JSON_addChangeDelete($jsonObject, 'run.go_offline', $run_options_cache['run.go_offline'])
 	_JSON_addChangeDelete($jsonObject, 'run.flash_whisper', $run_options_cache['run.flash_whisper'])
+	_JSON_addChangeDelete($jsonObject, 'run.debug_log', $run_options_cache['run.debug_log'])
 	_JSON_addChangeDelete($jsonObject, 'run.donate_faction_points', $run_options_cache['run.donate_faction_points'])
 	_JSON_addChangeDelete($jsonObject, 'run.buy_faction_resources', $run_options_cache['run.buy_faction_resources'])
 	_JSON_addChangeDelete($jsonObject, 'run.buy_faction_scrolls', $run_options_cache['run.buy_faction_scrolls'])

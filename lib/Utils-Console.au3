@@ -25,6 +25,8 @@ Global Const $LVL_ERROR = 4
 
 Global $log_console
 Global $log_level = $LVL_INFO
+; Function called with every message (text, level), whatever the log level. Null for none
+Global $console_listener = Null
 
 Func SetConsole($consoleHandle)
 	$log_console = $consoleHandle
@@ -75,6 +77,7 @@ EndFunc
 ;~ Print to console with timestamp
 ;~ LOGLEVEL= 0-Debug, 1-Info, 2-Notice, 3-Warning, 4-Error
 Func Out($TEXT, $LOGLEVEL = 1)
+	If IsFunc($console_listener) Then $console_listener($TEXT, $LOGLEVEL)
 	If $LOGLEVEL >= $log_level Then
 		Local $logColor
 		Switch $LOGLEVEL

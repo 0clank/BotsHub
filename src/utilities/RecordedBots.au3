@@ -20,6 +20,7 @@
 ;   The class or faction part is 'All' (or left out) for steps every character plays.
 ;   The bot plays the steps in index order, at each index the recording made for the character's class
 ;   and faction, else the one for every class. Steps without a recording for the character are skipped.
+; - Step files can also be written instead of recorded: those are played by CampaignStory.au3.
 ; - The steps completed and the step to resume from are kept for each character in conf/campaign_progress.ini.
 #CE ===========================================================================
 
@@ -31,6 +32,7 @@
 #include '../../lib/Utils.au3'
 #include 'ActionRecorder.au3'
 #include 'ActionPlayback.au3'
+#include 'CampaignStory.au3'
 
 Opt('MustDeclareVars', True)
 
@@ -48,6 +50,9 @@ Global Const $CAMPAIGN_INFORMATIONS = 'Plays the steps of a campaign one after t
 	& '- At each index, the recording for the character''s class and faction is played, else the one for every class.' & @CRLF _
 	& '  Steps with no recording for the character are skipped.' & @CRLF _
 	& '- Each recording is played exactly as it was recorded: the Playback settings are not used.' & @CRLF _
+	& '- EotN: steps 3 to 29 are the whole storyline, written instead of recorded. They play in normal mode with your own party' & @CRLF _
+	& '  (Team tab), find their way on the map and fight what is on it. A step that fails starts over, up to 3 times.' & @CRLF _
+	& '  Blood Washes Blood waits for you to equip Ursan Aura, unless you have Ursan Blessing on your skill bar.' & @CRLF _
 	& '- Click a step of the list to resume from it. The arrow moves on after each step played, so a stopped campaign goes on where it stopped,' & @CRLF _
 	& '  and goes back to the first step when the campaign is complete.' & @CRLF _
 	& '- Each character has its own progress: the steps it completed have a checkmark, the arrow is the step being played or the next one.' & @CRLF _
@@ -285,7 +290,8 @@ EndFunc
 
 
 ;~ Progress of the current character in a campaign: lower case key -> value.
-;~ Keys: file names of the completed recordings, 'start' (index to resume from), 'profession' (class it was last played with)
+;~ Keys: file names of the completed recordings, 'start' (index to resume from), 'profession' (class it was last played with),
+;~ 'checkpoint' (last outpost reached in a written step: file|action|map|number of actions)
 Func CampaignProgress($campaign)
 	Local $progress[]
 	Local $lines = IniReadSection($CAMPAIGN_PROGRESS_FILE, CampaignProgressSection($campaign))
@@ -342,6 +348,7 @@ Func CampaignFarm()
 	Local $campaign = $campaign_farms[$farm_name]
 	; The character may have been changed in the game since it was chosen in the hub
 	$campaign_character = GetPlayerName(GetMyAgent())
+	If $campaign_character == '' Then $campaign_character = $character_name
 	Local $result = CampaignPlay($campaign)
 	CampaignSetPlaying('')
 	If $result == $SUCCESS Then $runtime_status = 'WILL_PAUSE'
@@ -385,7 +392,8 @@ Func CampaignPlay($campaign)
 			Else
 				Notice('Step ' & CampaignStepLabel($steps, $chosen) & ' (' & ActionRecordingCampaignSlot($steps[$chosen][1], $steps[$chosen][2]) & ')')
 				CampaignSetPlaying($steps[$chosen][4])
-				Local $result = ActionPlaybackPlayFile($steps[$chosen][4], False)
+				Local $result = CampaignStoryIsStep($steps[$chosen][4]) ? CampaignStoryPlayFile($steps[$chosen][4], $campaign) _
+					: ActionPlaybackPlayFile($steps[$chosen][4], False)
 				; The step to resume from stays on this one: starting again plays it again
 				If $result == $FAIL Then Error('Step ' & $index & ' failed: the campaign will resume from it')
 				If $result <> $SUCCESS Then Return $result

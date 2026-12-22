@@ -5,6 +5,7 @@
 #CE ===========================================================================
 
 #include-once
+#include 'Utils-TakeOver.au3'
 #include 'GWA2.au3'
 ;#include 'GWA2_Assembly_Chatlog.au3'
 #include 'GWA2_Headers.au3'
@@ -155,6 +156,8 @@ Global Const $CHANGE_TARGET_STRUCT_PTR = DllStructGetPtr($CHANGE_TARGET_STRUCT)
 
 Global Const $PACKET_STRUCT = SafeDllStructCreate('ptr commandPackSendPtr;dword;dword;dword;dword characterName;dword;dword;dword;dword;dword;dword;dword;dword')
 Global Const $PACKET_STRUCT_PTR = DllStructGetPtr($PACKET_STRUCT)
+; Function called with the ID of each dialog the bot sends, right before. Null for none
+Global $dialog_sent_listener = Null
 
 Global Const $WRITE_CHAT_STRUCT = SafeDllStructCreate('ptr commandWriteChatPtr')
 Global Const $WRITE_CHAT_STRUCT_PTR = DllStructGetPtr($WRITE_CHAT_STRUCT)
@@ -1302,6 +1305,8 @@ EndFunc
 #Region Other Functions
 ;~ Internal use only.
 Func SafeEnqueue($ptr, $size)
+	; Left out: not to be tried again
+	If Not TakeOverHold() Then Return True
 	If Not IsMemoryWritable(GetProcessHandle(), 256 * $queue_counter + $queue_base_address, $size) Then
 		Return False
 	EndIf
@@ -1312,7 +1317,15 @@ EndFunc
 
 
 ;~ Internal use only.
-Func Enqueue($ptr, $size)
+;~ $readOnly: only reads the game, and can be done while the user plays
+Func Enqueue($ptr, $size, $readOnly = False)
+	If $take_over_active And Not $readOnly Then
+		; Commands of the same kind share a structure, that timers can change in the meantime
+		Local $copy = DllStructCreate('byte[' & $size & ']')
+		DllStructSetData($copy, 1, DllStructGetData(DllStructCreate('byte[' & $size & ']', $ptr), 1))
+		If Not TakeOverHold() Then Return False
+		$ptr = DllStructGetPtr($copy)
+	EndIf
 	SafeDllCall13($kernel_handle, 'int', 'WriteProcessMemory', 'int', GetProcessHandle(), 'int', 256 * $queue_counter + $queue_base_address, 'ptr', $ptr, 'int', $size, 'int', 0)
 	$queue_counter = Mod($queue_counter + 1, $queue_size)
 	Return True
@@ -1321,6 +1334,8 @@ EndFunc
 
 ;~ Internal use only.
 Func SendPacket($size, $header, $param1 = 0, $param2 = 0, $param3 = 0, $param4 = 0, $param5 = 0, $param6 = 0, $param7 = 0, $param8 = 0, $param9 = 0, $param10 = 0)
+	If Not TakeOverHold() Then Return False
+	If $header == $HEADER_DIALOG_SEND And IsFunc($dialog_sent_listener) Then $dialog_sent_listener($param1)
 	DllStructSetData($PACKET_STRUCT, 2, $size)
 	DllStructSetData($PACKET_STRUCT, 3, $header)
 	DllStructSetData($PACKET_STRUCT, 4, $param1)

@@ -31,6 +31,17 @@ But special thanks to Underavelvetmoon for sharing his work on the modstructs us
 - Notes: Bosses, outposts and routes were taken from it, the code was written anew for BotsHub.
 - License: Unknown (no license file). Contact for takedown if needed.
 
+### 'CampaignStory.au3' and the EotN steps 0003 to 0029 of 'src/campaign'
+- Authors: Sky (Eotn storyline BT of Py4GW Reforged), Apo and the contributors of Py4GW Reforged
+- Source: https://github.com/apoguita/Py4GW_Reforged
+- Notes: Routes, dialogs and order of the storyline were taken from it, the code was written anew for BotsHub.
+- License: Unknown (no license file). Contact for takedown if needed.
+
+### 'Utils-RunLog.au3', dialog messages
+- Authors: GWCA and GWToolbox++ contributors
+- Source: https://github.com/gwdevhub/GWToolboxpp
+- Notes: Message numbers and structures of the dialog windows. The code was written for BotsHub.
+
 ### 'Cartography-Data.au3', memory offsets of 'Utils-Completion.au3'
 - Authors: Guild Wars Dev Hub (GWToolboxpp, GWCA)
 - Source: https://github.com/gwdevhub/GWToolboxpp

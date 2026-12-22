@@ -165,6 +165,18 @@ Click a step in its list to resume from it.
 Progress is kept for each character: completed steps get a checkmark in the list of steps, an arrow marks the step
 being played (or the next one), and a bar shows how much of the campaign is done. **Clear checkmarks** starts over.
 
+**EotN** comes with its whole storyline, from the Hall of Monuments to the Great Destroyer (steps 3 to 29). These steps are
+written instead of recorded: they find their way on the map and use the party of the Team tab, in normal mode.
+The format is described in `src/campaign/README.md`, to change them or write others.
+
+When a dialog does not work, tick **Debug log** in the Options tab: each run then writes a file in `logs/runs` with the console,
+the maps, every dialog window with all the options it offers, and the dialogs sent. A dialog the NPC did not offer is marked
+`*** NOT OFFERED`. Run the Action Recorder with it to log the dialogs while you play yourself.
+
+### Take over
+**Take over**, next to the start button, holds any bot in the middle of a run so that you can play yourself. **Continue bot** lets it go
+on from where it was. The debug log and the recording of the written campaign steps go on in the meantime, with what you do.
+
 ---
 
 ## FAQ

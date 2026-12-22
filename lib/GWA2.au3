@@ -967,7 +967,7 @@ Func GetAgentArrayIssueOnDecommitedBlocks($type = 0)
 	Local $processHandle = GetProcessHandle()
 	DllStructSetData($MAKE_AGENT_ARRAY_STRUCT, 2, $type)
 	MemoryWrite($processHandle, $agent_copy_count, -1, 'long')
-	Enqueue($MAKE_AGENT_ARRAY_STRUCT_PTR, 8)
+	Enqueue($MAKE_AGENT_ARRAY_STRUCT_PTR, 8, True)
 
 	Local $count = -1
 	Local $deadlock = TimerInit()
@@ -1043,7 +1043,15 @@ Func GetPlayerName($agent)
 	Local $loginNumber = DllStructGetData($agent, 'LoginNumber')
 	Local $offset[] = [0, 0x18, 0x2C, 0x80C, 76 * $loginNumber + 0x28, 0]
 	Local $result = MemoryReadPtr(GetProcessHandle(), $base_address_ptr, $offset, 'wchar[30]')
-	Return $result[1]
+	Return PlainPlayerName($result[1])
+EndFunc
+
+
+;~ Name without the codes the game sometimes puts around it: some codes up to 0x107, the name, 0x1. '' when it could not be read
+Func PlainPlayerName($name)
+	If Not IsString($name) Then Return ''
+	Local $plain = StringRegExp($name, '^[^\x{0107}]*\x{0107}([^\x01]+)', $STR_REGEXPARRAYMATCH)
+	Return @error ? $name : $plain[0]
 EndFunc
 #EndRegion Agent
 
@@ -2849,7 +2857,7 @@ Func DecodeEncStringAsync($ptr, $timeout = 1000)
 	MemoryWrite($processHandle, $decode_ready, 0, 'dword')
 
 	; Enqueue the decode command
-	Enqueue($decode_enc_string_ptr, DllStructGetSize($decode_enc_string))
+	Enqueue($decode_enc_string_ptr, DllStructGetSize($decode_enc_string), True)
 
 	; Wait for decode to complete
 	Local $startTime = TimerInit()

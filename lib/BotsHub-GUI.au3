@@ -161,7 +161,7 @@ Global $gui_botshub, $gui_panel_top, $gui_panel_nav, $gui_panel_bottom, $gui_pag
 Global $gui_tab_labels[6], $gui_tab_positions[6][2], $gui_tab_underline, $gui_current_page = $GUI_PAGE_MAIN
 Global $gui_input_search, $gui_tree_nav, $gui_dummy_navselect, $gui_dummy_search
 Global $gui_label_botname, $gui_label_botmeta, $gui_variant_pills[$GUI_VARIANT_PILL_COUNT], $gui_combo_presets, $gui_button_resetoptions
-Global $gui_console, $gui_combo_characterchoice, $gui_startbutton
+Global $gui_console, $gui_combo_characterchoice, $gui_startbutton, $gui_button_takeover
 Global $gui_label_manualmode, $gui_input_manualmode, $gui_button_manualmode, $gui_renderbutton, $gui_renderlabel, _
 		$gui_label_bagscount, $gui_combo_bagscount, $gui_label_traveldistrict, $gui_combo_districtchoice, _
 		$gui_label_weaponslot, $gui_combo_weaponslot
@@ -200,7 +200,7 @@ Global $gui_team_size_pills[UBound($TEAM_SIZES)], $gui_team_size = $ID_TEAM_SIZE
 ; One row per team member: 0 is the player, 1 to 7 the heroes
 Global $gui_team_labels[$ID_TEAM_SIZE_LARGE], $gui_team_heroes[$ID_TEAM_SIZE_LARGE], $gui_team_checkboxes[$ID_TEAM_SIZE_LARGE], $gui_team_inputs[$ID_TEAM_SIZE_LARGE]
 Global $gui_checkbox_usescoutingitems, $gui_checkbox_usetrifecta, $gui_checkbox_usefeast
-Global $gui_group_otheroptions, $gui_button_openstorage, $gui_checkbox_gooffline, $gui_checkbox_flashwhisper
+Global $gui_group_otheroptions, $gui_button_openstorage, $gui_checkbox_gooffline, $gui_checkbox_flashwhisper, $gui_checkbox_debuglog
 Global $gui_label_farminformations
 Global $gui_treeview_lootoptions, $gui_label_lootoptionswarning, $gui_expandlootoptionsbutton, $gui_reducelootoptionsbutton, $gui_loadlootoptionsbutton, $gui_savelootoptionsbutton, $gui_applylootoptionsbutton
 
@@ -223,7 +223,7 @@ Global $gui_panel_recorder, $gui_checkbox_recorder_killfoes, $gui_input_recorder
 Global $gui_panel_playback, $gui_combo_playback_file, $gui_button_playback_refresh, $gui_label_playback_details, _
 	$gui_checkbox_playback_killfoes, $gui_combo_playback_completion, $gui_button_playback_folder
 ; Campaign bots settings, shown on the main tab in place of the statistics
-Global $gui_panel_campaign, $gui_combo_campaign_class, $gui_combo_campaign_faction, $gui_combo_campaign_stop, _
+Global $gui_panel_campaign, $gui_combo_campaign_class, $gui_combo_campaign_faction, $gui_combo_campaign_stop, $gui_checkbox_campaign_record, _
 	$gui_list_campaign_steps, $gui_label_campaign_details, $gui_button_campaign_refresh, $gui_button_campaign_folder, _
 	$gui_button_campaign_clear, $gui_dummy_campaignstep, $gui_label_campaign_status, $gui_label_campaign_bar_fill, $gui_label_campaign_bar_rest
 Global Const $GUI_CAMPAIGN_NONE = 'None'
@@ -328,7 +328,13 @@ Func CreateStartBar()
 	Local $width = $GUI_WIDTH - $GUI_SIDEBAR_WIDTH
 	$gui_panel_bottom = ThemedPanel($GUI_SIDEBAR_WIDTH, $GUI_HEIGHT - $GUI_BOTTOMBAR_HEIGHT, $width, $GUI_BOTTOMBAR_HEIGHT, $THEME_BG_BAR, $gui_botshub)
 	ThemeLine(0, 0, $width, 1)
-	ThemeProgressCreate(16, 19, $width - 176, 6)
+	ThemeProgressCreate(16, 19, $width - 300, 6)
+	$gui_button_takeover = FlatButton('Take over', $width - 268, 9, 116, 26)
+	GUICtrlSetFont($gui_button_takeover, 9, $FW_SEMIBOLD, $GUI_FONTNORMAL, $THEME_FONT)
+	ThemedTip($gui_button_takeover, 'Play yourself for a while: the bot stops where it is and does nothing until you click Continue bot.' & @CRLF _
+		& 'Recordings and the debug log go on, with what you do.')
+	GUICtrlSetOnEvent($gui_button_takeover, 'GuiTakeOverHandler')
+	ThemeSetEnabled($gui_button_takeover, False)
 	$gui_startbutton = FlatButton('Start', $width - 144, 9, 128, 26)
 	GUICtrlSetFont($gui_startbutton, 9, $FW_SEMIBOLD, $GUI_FONTNORMAL, $THEME_FONT)
 	ThemeSetButtonColors($gui_startbutton, $THEME_ACCENT, $THEME_ON_ACCENT)
@@ -629,7 +635,11 @@ Func CreateActionRecordingPanels()
 	$gui_label_campaign_bar_rest = ThemeLine(12, 146, 306, 4, $THEME_BG_FIELD)
 	$label = GUICtrlCreateLabel('Click a step to resume from it', 12, 156, 306, 16)
 	GUICtrlSetColor($label, $THEME_TEXT_MUTED)
-	$gui_list_campaign_steps = ThemedListView('|Step|Name|Class', 12, 174, 306, 168)
+	$gui_list_campaign_steps = ThemedListView('|Step|Name|Class', 12, 174, 306, 146)
+	$gui_checkbox_campaign_record = ThemedCheckbox('Record the written steps', 12, 325)
+	ThemedTip($gui_checkbox_campaign_record, 'Makes a clean recording of each written step while it is played: only the NPC talks and dialogs that worked,' & @CRLF _
+		& 'without the tries that failed. Saved in conf\recordings when the step is complete, with the name of the step:' & @CRLF _
+		& 'move it to src\campaign to play the recording instead of the written step.')
 	ThemedTip($gui_list_campaign_steps, 'Click a step to resume from it. The arrow is the step being played or the next one, kept for each character.' & @CRLF _
 		& 'It moves on after each step played, and goes back to the first step once the campaign is complete.')
 	_GUICtrlListView_SetColumnWidth($gui_list_campaign_steps, 0, 24)
@@ -651,6 +661,7 @@ Func CreateActionRecordingPanels()
 	GUICtrlSetOnEvent($gui_combo_campaign_class, 'GuiCampaignHandler')
 	GUICtrlSetOnEvent($gui_combo_campaign_faction, 'GuiCampaignHandler')
 	GUICtrlSetOnEvent($gui_combo_campaign_stop, 'GuiCampaignHandler')
+	GUICtrlSetOnEvent($gui_checkbox_campaign_record, 'GuiCampaignHandler')
 	GUICtrlSetOnEvent($gui_button_campaign_refresh, 'GuiCampaignHandler')
 	GUICtrlSetOnEvent($gui_button_campaign_folder, 'GuiCampaignHandler')
 
@@ -903,6 +914,7 @@ Func FillCampaignPanel()
 	If $profession <= 0 Then $profession = CampaignProgressNumber($progress, 'profession')
 	Local $faction = ActionRecordingFactionName(CampaignSetting($campaign, 'faction', ''))
 	GUICtrlSetData($gui_combo_campaign_faction, $faction == '' ? $GUI_CAMPAIGN_NONE : $faction)
+	GUICtrlSetState($gui_checkbox_campaign_record, CampaignSetting($campaign, 'record', '0') == '1' ? $GUI_CHECKED : $GUI_UNCHECKED)
 
 	Local $campaigns = CampaignReadSteps()
 	Local $skipped = @extended
@@ -1026,6 +1038,8 @@ Func GuiCampaignStepHandler()
 		Warn('Pause the bot before choosing the step to resume from')
 	Else
 		CampaignSetProgress($campaign, 'start', $index)
+		; A chosen step starts from its beginning
+		CampaignSetProgress($campaign, 'checkpoint', '')
 	EndIf
 	; Filled again in both cases, which takes the selection away: only the arrow shows the step
 	RefreshCampaignPanel()
@@ -1049,6 +1063,9 @@ Func GuiCampaignHandler()
 		Case $gui_combo_campaign_stop
 			If $campaign == '' Then Return
 			CampaignSetSetting($campaign, 'stop', CampaignLabelIndex(GUICtrlRead($gui_combo_campaign_stop)))
+		Case $gui_checkbox_campaign_record
+			If $campaign == '' Then Return
+			CampaignSetSetting($campaign, 'record', GUICtrlRead($gui_checkbox_campaign_record) == $GUI_CHECKED ? '1' : '0')
 		Case $gui_button_campaign_refresh
 			ReloadRecordedBots()
 		Case $gui_button_campaign_folder
@@ -1109,6 +1126,7 @@ Func CreateOptionsPage()
 
 	$gui_checkbox_emergencytravel = ThemedCheckbox('Emergency Travel', 175, 31)
 	ThemeSetEnabled($gui_checkbox_emergencytravel, False)
+	$gui_checkbox_debuglog = ThemedCheckbox('Debug log', 175, 56)
 
 	$gui_group_itemoptions = ThemedGroup('Inventory management options', 16, 176, 295, 235)
 	$gui_checkbox_sortitems = ThemedCheckbox('Sort items', 26, 196)
@@ -1158,6 +1176,9 @@ Func CreateOptionsPage()
 	ThemedTip($gui_button_openstorage, 'Open Xunlai storage window. Works remotely - view only from explorable areas.')
 	ThemedTip($gui_checkbox_gooffline, 'Set your status to offline in the friends list when the bot starts.')
 	ThemedTip($gui_checkbox_flashwhisper, 'Flash the GW taskbar button when an incoming whisper is received while the window is not focused.')
+	ThemedTip($gui_checkbox_debuglog, 'Writes a file for each run in logs\runs: the console, the maps, every dialog window with all the options it offers,' & @CRLF _
+		& 'and the dialogs sent by the bot or by hand. Starts with the next run.' & @CRLF _
+		& 'To log dialogs while you play yourself, run the Action Recorder with this ticked.')
 	ThemedTip($gui_checkbox_usescrolls, 'Automatically uses scrolls required to enter elite zones (UW, FoW, Urgoz, Deep)')
 	ThemedTip($gui_checkbox_sortitems, 'Sorts items in inventory to optimize space before loot management.')
 	ThemedTip($gui_checkbox_collectdata, 'Collects data into SQLite database. Requires SQLite to be installed and configured. Keep unticked if unsure.')
@@ -1182,6 +1203,7 @@ Func CreateOptionsPage()
 	GUICtrlSetOnEvent($gui_checkbox_usefeast, 'GuiOptionsHandler')
 	GUICtrlSetOnEvent($gui_checkbox_gooffline, 'GuiOptionsHandler')
 	GUICtrlSetOnEvent($gui_checkbox_flashwhisper, 'GuiOptionsHandler')
+	GUICtrlSetOnEvent($gui_checkbox_debuglog, 'GuiOptionsHandler')
 	GUICtrlSetOnEvent($gui_checkbox_sortitems, 'GuiOptionsHandler')
 	GUICtrlSetOnEvent($gui_checkbox_collectdata, 'GuiOptionsHandler')
 	GUICtrlSetOnEvent($gui_radiobutton_donatepoints, 'GuiOptionsHandler')
@@ -1441,6 +1463,34 @@ Func GuiMainButtonHandler()
 EndFunc
 
 
+;~ Let the user play, or the bot go on
+Func GuiTakeOverHandler()
+	If Not ThemeIsEnabled($gui_button_takeover) Then Return
+	If $take_over_active Then
+		Notice('The bot goes on')
+		TakeOverStop()
+	Else
+		TakeOverStart()
+		Notice('Your turn: the bot waits until you click Continue bot')
+	EndIf
+	RefreshTakeOverButton()
+EndFunc
+
+
+;~ Only during a run
+Func RefreshTakeOverButton()
+	Local $running = $runtime_status == 'RUNNING' Or $runtime_status == 'WILL_PAUSE'
+	If Not $running Then TakeOverStop()
+	GUICtrlSetData($gui_button_takeover, $take_over_active ? 'Continue bot' : 'Take over')
+	ThemeSetEnabled($gui_button_takeover, $running)
+	If $take_over_active Then
+		ThemeSetButtonColors($gui_button_takeover, $THEME_ACCENT, $THEME_ON_ACCENT)
+	Else
+		ThemeSetButtonColors($gui_button_takeover, $THEME_BG_FIELD, $THEME_TEXT)
+	EndIf
+EndFunc
+
+
 ;~ Function handling start button
 Func GuiStartButtonHandler()
 	If Not ThemeIsEnabled($gui_startbutton) Then Return
@@ -1461,6 +1511,9 @@ Func GuiStartButtonHandler()
 			GUICtrlSetData($gui_startbutton, 'Pausing after run')
 			ThemeSetButtonColors($gui_startbutton, $THEME_WARNING_BG, $THEME_WARNING_TEXT)
 			$runtime_status = 'WILL_PAUSE'
+			; The bot has to go on to get to its pause
+			TakeOverStop()
+			RefreshTakeOverButton()
 		Case 'WILL_PAUSE'
 			; Already pausing after the current run
 			Return
@@ -1501,6 +1554,8 @@ Func GuiOptionsHandler()
 			$run_options_cache['run.go_offline'] = GUICtrlRead($gui_checkbox_gooffline) == $GUI_CHECKED
 		Case $gui_checkbox_flashwhisper
 			$run_options_cache['run.flash_whisper'] = GUICtrlRead($gui_checkbox_flashwhisper) == $GUI_CHECKED
+		Case $gui_checkbox_debuglog
+			$run_options_cache['run.debug_log'] = GUICtrlRead($gui_checkbox_debuglog) == $GUI_CHECKED
 		Case $gui_checkbox_sortitems
 			$run_options_cache['run.sort_items'] = GUICtrlRead($gui_checkbox_sortitems) == $GUI_CHECKED
 		Case $gui_checkbox_collectdata
@@ -2228,6 +2283,7 @@ EndFunc
 ;~ Disable most comboboxes
 Func DisableGUIComboboxes()
 	GUICtrlSetState($gui_combo_characterchoice, $GUI_DISABLE)
+	RefreshTakeOverButton()
 	SetBotSelectionEnabled(False)
 	SetTeamControlsEnabled(False)
 EndFunc
@@ -2320,6 +2376,7 @@ Func ApplyConfigToGUI()
 	GUICtrlSetState($gui_checkbox_usefeast, $run_options_cache['run.use_feast'] ? $GUI_CHECKED : $GUI_UNCHECKED)
 	GUICtrlSetState($gui_checkbox_gooffline, $run_options_cache['run.go_offline'] ? $GUI_CHECKED : $GUI_UNCHECKED)
 	GUICtrlSetState($gui_checkbox_flashwhisper, $run_options_cache['run.flash_whisper'] ? $GUI_CHECKED : $GUI_UNCHECKED)
+	GUICtrlSetState($gui_checkbox_debuglog, $run_options_cache['run.debug_log'] ? $GUI_CHECKED : $GUI_UNCHECKED)
 	GUICtrlSetState($gui_checkbox_sortitems, $run_options_cache['run.sort_items'] ? $GUI_CHECKED : $GUI_UNCHECKED)
 	GUICtrlSetState($gui_checkbox_collectdata, $run_options_cache['run.collect_data'] ? $GUI_CHECKED : $GUI_UNCHECKED)
 	GUICtrlSetState($gui_radiobutton_donatepoints, $run_options_cache['run.donate_faction_points'] ? $GUI_CHECKED : $GUI_UNCHECKED)
@@ -2473,6 +2530,7 @@ Func EnableStartButton()
 	GUICtrlSetData($gui_startbutton, 'Start')
 	ThemeSetEnabled($gui_startbutton, True)
 	ThemeSetButtonColors($gui_startbutton, $THEME_ACCENT, $THEME_ON_ACCENT)
+	RefreshTakeOverButton()
 EndFunc
 
 

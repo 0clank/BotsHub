@@ -509,6 +509,8 @@ Global $action_recorder_last_state = 0
 Global $action_recorder_last_save = 0
 Global $action_recorder_snapshot_due = 0
 Global $action_recorder_raw_times[]
+; Function that gets the events instead of the file, for bots that record what they do. Null for none
+Global $action_recorder_listener = Null
 
 
 ;~ Recorder bot: records until the bot is paused
@@ -539,6 +541,36 @@ Func ActionRecorderStart()
 	$action_recorder_file = $ACTION_RECORDING_FOLDER & $fileName
 	DirCreate($ACTION_RECORDING_FOLDER)
 
+	ActionRecorderPrepare($name, $campaignStep, ActionRecordingSetting('recorder', 'kill_foes', '0') == '1')
+	Local $header = $action_recorder_header
+	Local $start = $header['start']
+	If Not $action_recorder_capture Then
+		Warn('Packet capture unavailable: ' & $packet_capture_error)
+		Warn('Recording path, maps, targets and skills only: dialogs, NPC talks, pickups and travel cannot be seen')
+	EndIf
+
+	If Not ActionRecorderSave() Then
+		Error('Cannot write ' & $action_recorder_file)
+		PacketCaptureStop()
+		Return False
+	EndIf
+	Notice('Recording to ' & $fileName)
+	If IsArray($campaignStep) Then Info('Campaign step ' & $campaignStep[0] & ' of ' & $campaignStep[1] & ', for ' _
+		& ($campaignStep[2] > 0 ? 'the ' & ActionRecordingProfessionName($campaignStep[2]) & 's' : 'every class') _
+		& ($campaignStep[3] == '' ? '' : ', ' & $campaignStep[3] & ' side') & ': move it to src/campaign when it is done')
+	Info('Recording: ' & ActionRecordingCategoryLabels($action_recorder_categories))
+	If ActionRecordingCategoryLabels($action_recorder_categories, False) <> 'none' Then _
+		Info('Not recording: ' & ActionRecordingCategoryLabels($action_recorder_categories, False))
+	If $header['kill_foes'] Then Info('Playback will kill the foes on the way with skills 1 to 8')
+	Info('Start: ' & $start['map_name'] & ' (' & $start['x'] & ', ' & $start['y'] & ')' & ($start['hard_mode'] ? ', hard mode' : '') _
+		& ', ' & GetHeroCount() & ' hero(es)')
+	Info('Play now. Pause the bot to end the recording.')
+	Return True
+EndFunc
+
+
+;~ Forget the last recording, describe where this one starts and capture the packets
+Func ActionRecorderPrepare($name, $campaignStep, $killFoes)
 	$action_recorder_timer = TimerInit()
 	ReDim $action_recorder_lines[256]
 	$action_recorder_line_count = 0
@@ -573,7 +605,7 @@ Func ActionRecorderStart()
 	$header['name'] = $name
 	$header['recorded'] = $action_recorder_categories
 	; Not used while recording: Playback picks it up with the recording
-	$header['kill_foes'] = ActionRecordingSetting('recorder', 'kill_foes', '0') == '1'
+	$header['kill_foes'] = $killFoes
 	If IsArray($campaignStep) Then
 		Local $campaign[]
 		$campaign['index'] = $campaignStep[0]
@@ -589,28 +621,6 @@ Func ActionRecorderStart()
 
 	$action_recorder_capture = PacketCaptureStart()
 	$action_recorder_header['packet_capture'] = $action_recorder_capture
-	If Not $action_recorder_capture Then
-		Warn('Packet capture unavailable: ' & $packet_capture_error)
-		Warn('Recording path, maps, targets and skills only: dialogs, NPC talks, pickups and travel cannot be seen')
-	EndIf
-
-	If Not ActionRecorderSave() Then
-		Error('Cannot write ' & $action_recorder_file)
-		PacketCaptureStop()
-		Return False
-	EndIf
-	Notice('Recording to ' & $fileName)
-	If IsArray($campaignStep) Then Info('Campaign step ' & $campaignStep[0] & ' of ' & $campaignStep[1] & ', for ' _
-		& ($campaignStep[2] > 0 ? 'the ' & ActionRecordingProfessionName($campaignStep[2]) & 's' : 'every class') _
-		& ($campaignStep[3] == '' ? '' : ', ' & $campaignStep[3] & ' side') & ': move it to src/campaign when it is done')
-	Info('Recording: ' & ActionRecordingCategoryLabels($action_recorder_categories))
-	If ActionRecordingCategoryLabels($action_recorder_categories, False) <> 'none' Then _
-		Info('Not recording: ' & ActionRecordingCategoryLabels($action_recorder_categories, False))
-	If $header['kill_foes'] Then Info('Playback will kill the foes on the way with skills 1 to 8')
-	Info('Start: ' & $start['map_name'] & ' (' & $start['x'] & ', ' & $start['y'] & ')' & ($start['hard_mode'] ? ', hard mode' : '') _
-		& ', ' & GetHeroCount() & ' hero(es)')
-	Info('Play now. Pause the bot to end the recording.')
-	Return True
 EndFunc
 
 
@@ -700,6 +710,8 @@ Func ActionRecorderTick()
 	EndIf
 
 	Local $now = ActionRecorderNow()
+	; The listener saves when it wants, and has no use for the state of the party
+	If IsFunc($action_recorder_listener) Then Return
 	If $action_recorder_snapshot_due <> 0 And $now >= $action_recorder_snapshot_due Then
 		$action_recorder_snapshot_due = 0
 		Local $partyEvent = ActionRecorderEvent('party')
@@ -1087,12 +1099,22 @@ EndFunc
 Func ActionRecorderAdd($event)
 	Local $category = ActionRecordingCategory($event['type'])
 	If $category <> '' And Not ActionValue($action_recorder_categories, $category, True) Then Return
+	If IsFunc($action_recorder_listener) Then
+		$action_recorder_listener($event)
+		Return
+	EndIf
+	ActionRecorderAddLine($event)
+	ActionRecorderLog($event)
+EndFunc
+
+
+;~ Put an event in the file
+Func ActionRecorderAddLine($event)
 	If $action_recorder_line_count >= UBound($action_recorder_lines) Then ReDim $action_recorder_lines[UBound($action_recorder_lines) * 2]
 	$action_recorder_lines[$action_recorder_line_count] = _JSON_GenerateCompact($event)
 	$action_recorder_line_count += 1
 	Local $type = $event['type']
 	$action_recorder_counts[$type] = (MapExists($action_recorder_counts, $type) ? $action_recorder_counts[$type] : 0) + 1
-	ActionRecorderLog($event)
 EndFunc
 
 
